@@ -109,4 +109,63 @@ final class SupportChatPresenter
     {
         return (bool) $conversation->unread_staff ? 'Có' : '—';
     }
+
+    /** @return array<string, string> */
+    public static function closeReasonLabels(): array
+    {
+        return [
+            'idle_timeout' => 'Tự đóng (không hoạt động)',
+            'customer_end' => 'Khách kết thúc',
+            'staff_end' => 'Nhân viên kết thúc',
+        ];
+    }
+
+    public static function closeReasonLabel(?string $reason): string
+    {
+        $key = trim((string) $reason);
+
+        return self::closeReasonLabels()[$key] ?? ($key !== '' ? $key : '—');
+    }
+
+    public static function normalizeMessageSender(?string $sender): string
+    {
+        return match ((string) $sender) {
+            'customer' => 'customer',
+            'staff' => 'staff',
+            'ai' => 'ai',
+            default => 'system',
+        };
+    }
+
+    /** @param array<string, mixed> $meta */
+    public static function messageSenderDisplayName(string $senderType, array $meta, string $customerName, string $conversationStaffName): string
+    {
+        if ($senderType === 'customer') {
+            return $customerName !== '' ? $customerName : 'Khách hàng';
+        }
+        if ($senderType === 'ai') {
+            return 'Trợ lý AI';
+        }
+        if ($senderType === 'staff') {
+            $fromMeta = trim((string) ($meta['staff_name'] ?? ''));
+
+            return $fromMeta !== '' ? $fromMeta : ($conversationStaffName !== '' ? $conversationStaffName : 'Nhân viên');
+        }
+
+        return 'Hệ thống';
+    }
+
+    public static function initials(string $label): string
+    {
+        $label = trim($label);
+        if ($label === '') {
+            return 'K';
+        }
+        $parts = preg_split('/\s+/u', $label) ?: [];
+        if (count($parts) >= 2) {
+            return mb_strtoupper(mb_substr($parts[0], 0, 1) . mb_substr($parts[count($parts) - 1], 0, 1));
+        }
+
+        return mb_strtoupper(mb_substr($label, 0, 1));
+    }
 }

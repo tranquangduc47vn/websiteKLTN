@@ -19,9 +19,9 @@ class ProductReviewController extends Controller
 {
     public function index(Request $request, ReviewService $reviews): View
     {
-        $status = trim((string) $request->query('status', ''));
+        $status = trim((string) $request->query('status', 'all'));
         if ($status === '') {
-            $status = 'pending';
+            $status = 'all';
         }
         $keyword = trim((string) $request->query('q', ''));
         $data = $reviews->adminList($status, $keyword);

@@ -296,7 +296,9 @@ body.admin-dark .adm-dash-kpi--success {
 .adm-dash-chart {
 	position: relative;
 	width: 100%;
-	height: 280px;
+	height: 300px;
+	min-height: 280px;
+	max-height: 340px;
 }
 
 /* Một thẻ duy nhất trong cột — giãn theo chiều cao cột (không cắt nội dung) */
@@ -385,9 +387,95 @@ body.admin-dark .adm-dash-kpi--success {
 	overflow-x: auto;
 }
 
-.adm-dash-chart {
-	position: relative;
-	height: 260px;
+.adm-dash-main-grid {
+	align-items: stretch;
+}
+
+.adm-dash-summary-row .adm-dash-kpi {
+	min-height: 132px;
+}
+
+.adm-dash-pill {
+	display: inline-flex;
+	align-items: center;
+	padding: 0.2rem 0.65rem;
+	border-radius: 999px;
+	font-size: 0.78rem;
+	font-weight: 700;
+	margin-right: 0.35rem;
+	margin-bottom: 0.35rem;
+}
+
+.adm-dash-pill--warning {
+	background: rgba(255, 193, 7, 0.2);
+	color: #997404;
+}
+
+.adm-dash-pill--danger {
+	background: rgba(220, 53, 69, 0.14);
+	color: #b02a37;
+}
+
+.adm-dash-stock-list {
+	list-style: none;
+	margin: 0 0 0.75rem;
+	padding: 0;
+}
+
+.adm-dash-stock-list__item {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 0.5rem;
+	padding: 0.45rem 0;
+	border-bottom: 1px solid #f1f5f9;
+	font-size: 0.8125rem;
+}
+
+.adm-dash-stock-list__item:last-child {
+	border-bottom: none;
+}
+
+.adm-dash-stock-list__name {
+	color: #2563eb;
+	text-decoration: none;
+	font-weight: 600;
+	min-width: 0;
+}
+
+.adm-dash-stock-list__name:hover {
+	text-decoration: underline;
+}
+
+.adm-dash-stock-list__qty {
+	flex-shrink: 0;
+	font-weight: 700;
+	font-size: 0.75rem;
+}
+
+.adm-dash-stock-list__qty.is-low { color: #d97706; }
+.adm-dash-stock-list__qty.is-out { color: #dc2626; }
+
+.adm-dash-mini-list {
+	margin: 0;
+	padding: 0 1.1rem 1rem;
+	list-style: none;
+	font-size: 0.8125rem;
+}
+
+.adm-dash-mini-list li {
+	padding: 0.35rem 0;
+	border-bottom: 1px solid #f1f5f9;
+}
+
+.adm-dash-mini-list li:last-child {
+	border-bottom: none;
+}
+
+.adm-dash-card--chart .adm-dash-card__body,
+.adm-dash-card--stock .adm-dash-card__body,
+.adm-dash-card--notify .adm-dash-card__body--flush {
+	flex: 1 1 auto;
 }
 
 .adm-dash-chart--sm {

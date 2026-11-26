@@ -130,6 +130,10 @@
 				</a>
 			@endif
 			@if ($can('ai.manage'))
+				<a class="nav-link {{ $current === 'ai-models' ? 'active' : '' }}" href="{{ url('admin/ai-models') }}">
+					<i class="fa-solid fa-robot admin-nav-icon"></i>
+					<span>Quản lý AI Model</span>
+				</a>
 				<a class="nav-link {{ $current === 'ai-assistant' && (request()->segment(3) === null || request()->segment(3) === 'settings') ? 'active' : '' }}" href="{{ url('admin/ai-assistant/settings') }}">
 					<i class="fa-solid fa-sliders admin-nav-icon"></i>
 					<span>Cấu hình AI</span>

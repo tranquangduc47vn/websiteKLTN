@@ -41,6 +41,8 @@ class Payment extends BaseModel
 
     public const METHOD_BANK = 'bank_transfer';
 
+    public const METHOD_VNPAY = 'vnpay';
+
     public const STATUS_COD = 'cod';
 
     public const STATUS_PENDING = 'pending';

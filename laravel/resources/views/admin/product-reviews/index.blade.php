@@ -20,10 +20,10 @@
 			<div class="col-md-4">
 				<label class="form-label" for="rv-status">Trạng thái</label>
 				<select id="rv-status" name="status" class="form-select">
+					<option value="all" @selected($filter_status === 'all')>Tất cả</option>
 					<option value="pending" @selected($filter_status === 'pending')>Chờ duyệt ({{ (int) $counts['pending'] }})</option>
 					<option value="approved" @selected($filter_status === 'approved')>Đã duyệt ({{ (int) $counts['approved'] }})</option>
 					<option value="rejected" @selected($filter_status === 'rejected')>Từ chối ({{ (int) $counts['rejected'] }})</option>
-					<option value="all" @selected($filter_status === 'all')>Tất cả</option>
 				</select>
 			</div>
 			<div class="col-md-2"><button type="submit" class="btn btn-primary">Lọc</button></div>

@@ -14,6 +14,8 @@ return [
     'faq_threshold' => 0.45,
     'message_max' => 500,
     'poll_interval_ms' => 1500,
+    'idle_warn_seconds' => (int) env('AI_CHAT_IDLE_WARN_SECONDS', 240),
+    'idle_grace_seconds' => (int) env('AI_CHAT_IDLE_GRACE_SECONDS', 60),
     'quick_replies' => [
         'Tìm sản phẩm',
         'Tư vấn size',
@@ -30,6 +32,9 @@ return [
         'max_image_bytes' => 5 * 1024 * 1024,
         'max_image_edge' => 1280,
         'optimize_target_bytes' => 450_000,
+        'max_decode_pixels' => 12_000_000,
+        'max_total_inline_bytes' => 900_000,
+        'safe_max_edge_without_resize' => 1600,
         'timeout' => (int) env('GEMINI_PRODUCT_DESC_TIMEOUT', 120),
         'max_output_tokens' => 2048,
         'temperature' => 0.45,

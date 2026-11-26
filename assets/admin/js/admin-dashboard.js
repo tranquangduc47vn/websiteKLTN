@@ -37,12 +37,24 @@
 		}
 	}
 
+	function submitFilter() {
+		if (!filterForm) {
+			return;
+		}
+		showKpiLoading();
+		if (typeof filterForm.requestSubmit === 'function') {
+			filterForm.requestSubmit();
+		} else {
+			filterForm.submit();
+		}
+	}
+
 	if (customWrap && periodInputs.length) {
 		periodInputs.forEach(function (radio) {
 			radio.addEventListener('change', function () {
 				syncCustomRange();
 				if (radio.value !== 'custom') {
-					showKpiLoading();
+					submitFilter();
 				}
 			});
 		});
@@ -51,9 +63,23 @@
 
 	if (filterForm) {
 		filterForm.addEventListener('submit', showKpiLoading);
-		filterForm.querySelectorAll('input[name="from"], input[name="to"]').forEach(function (input) {
-			input.addEventListener('change', showKpiLoading);
-		});
+		if (customWrap) {
+			customWrap.querySelectorAll('input[name="from"], input[name="to"]').forEach(function (input) {
+				input.addEventListener('change', function () {
+					var from = customWrap.querySelector('input[name="from"]');
+					var to = customWrap.querySelector('input[name="to"]');
+					var customSelected = false;
+					periodInputs.forEach(function (radio) {
+						if (radio.checked && radio.value === 'custom') {
+							customSelected = true;
+						}
+					});
+					if (customSelected && from && to && from.value && to.value) {
+						submitFilter();
+					}
+				});
+			});
+		}
 	}
 
 	var cfg = window.admDashboardChart;

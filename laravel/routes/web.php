@@ -262,6 +262,8 @@ Route::match(['get', 'post'], 'tintuc', [TintucController::class, 'index'])->nam
 Route::match(['get', 'post'], 'ai-assistant/send', [AiAssistantController::class, 'send'])->middleware('throttle:ai-send')->name('storefront.ai.send');
 Route::get('ai-assistant/history', [AiAssistantController::class, 'history'])->name('storefront.ai.history');
 Route::get('ai-assistant/poll', [AiAssistantController::class, 'poll'])->name('storefront.ai.poll');
+Route::post('ai-assistant/idle-continue', [AiAssistantController::class, 'idleContinue'])->middleware('throttle:ai-send')->name('storefront.ai.idle_continue');
+Route::post('ai-assistant/idle-end', [AiAssistantController::class, 'idleEnd'])->middleware('throttle:ai-send')->name('storefront.ai.idle_end');
 Route::get('ai-assistant/product/{id}/options', [AiAssistantController::class, 'productOptions'])
     ->whereNumber('id')->name('storefront.ai.product_options');
 
@@ -541,6 +543,15 @@ Route::prefix('admin')->name('admin.')->group(function () {
             Route::match(['get', 'post'], 'ai-assistant', [\App\Http\Controllers\Admin\AiAssistantController::class, 'settings'])->name('ai-assistant.settings');
             Route::match(['get', 'post'], 'ai-assistant/{path}', [\App\Http\Controllers\Admin\AiAssistantController::class, 'handlePath'])
                 ->where('path', '.*')->name('ai-assistant.path');
+            Route::get('ai-models', [\App\Http\Controllers\Admin\AiModelController::class, 'index'])->name('admin.ai-models.index');
+            Route::get('ai-models/create', [\App\Http\Controllers\Admin\AiModelController::class, 'create']);
+            Route::post('ai-models', [\App\Http\Controllers\Admin\AiModelController::class, 'store']);
+            Route::get('ai-models/{id}/edit', [\App\Http\Controllers\Admin\AiModelController::class, 'edit'])->whereNumber('id');
+            Route::post('ai-models/{id}', [\App\Http\Controllers\Admin\AiModelController::class, 'update'])->whereNumber('id');
+            Route::delete('ai-models/{id}/delete', [\App\Http\Controllers\Admin\AiModelController::class, 'destroy'])->whereNumber('id');
+            Route::post('ai-models/{id}/default', [\App\Http\Controllers\Admin\AiModelController::class, 'setDefault'])->whereNumber('id');
+            Route::post('ai-models/{id}/test', [\App\Http\Controllers\Admin\AiModelController::class, 'testConnection'])->whereNumber('id');
+            Route::post('ai-models/bindings', [\App\Http\Controllers\Admin\AiModelController::class, 'saveBindings']);
         });
 
         // Hỗ trợ chat (admin) — order.chat = level 0, 1 và 2

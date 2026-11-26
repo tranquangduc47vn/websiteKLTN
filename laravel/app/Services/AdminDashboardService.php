@@ -34,6 +34,14 @@ class AdminDashboardService
         return [
             'range' => $range,
             'low_stock_threshold' => self::LOW_STOCK,
+            'stock_alert_counts' => $perm['inventory'] ? [
+                'low' => $this->lowStockCount(self::LOW_STOCK),
+                'out' => $this->outOfStockCount(),
+            ] : ['low' => 0, 'out' => 0],
+            'totals' => [
+                'products' => $perm['products'] ? (int) DB::table('products')->count() : null,
+                'customers' => $perm['users'] ? (int) DB::table('users')->count() : null,
+            ],
             'kpi_groups' => $this->kpiGroups(array_merge($kpis, $cost)),
             'charts' => $this->charts($rows, $range),
             'top_products' => $perm['products'] ? $this->topProducts($range, 8) : [],
@@ -548,6 +556,13 @@ class AdminDashboardService
     {
         return (int) DB::table('products')
             ->whereRaw("(SELECT COALESCE(SUM(stock),0) FROM product_variants WHERE product_id = products.id AND status = 'active') <= ?", [$threshold])
+            ->count();
+    }
+
+    private function outOfStockCount(): int
+    {
+        return (int) DB::table('products')
+            ->whereRaw("(SELECT COALESCE(SUM(stock),0) FROM product_variants WHERE product_id = products.id AND status = 'active') <= 0")
             ->count();
     }
 }

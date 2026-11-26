@@ -154,6 +154,47 @@
 		}
 	}
 
+	function humanHttpMessage(status, json) {
+		if (json && json.message) {
+			return String(json.message);
+		}
+		switch (status) {
+			case 413:
+				return 'Dữ liệu gửi lên quá lớn (ảnh hoặc form). Giảm ảnh upload hoặc thử lại.';
+			case 419:
+				return 'Phiên đăng nhập hết hạn. Tải lại trang rồi thử lại.';
+			case 422:
+				return 'Không xử lý được yêu cầu. Kiểm tra tên sản phẩm và thử lại.';
+			case 429:
+				return 'Bạn thao tác quá nhanh hoặc AI đang bận. Đợi vài giây rồi thử lại.';
+			case 500:
+				return 'Lỗi máy chủ khi xử lý ảnh hoặc tạo mô tả. Thử lại sau hoặc tạo không kèm ảnh.';
+			case 502:
+			case 503:
+			case 504:
+				return 'Máy chủ hoặc AI tạm bận (mã ' + status + '). Thử lại sau 1–2 phút.';
+			default:
+				if (status >= 400) {
+					return 'Yêu cầu không thành công (mã ' + status + '). Thử lại.';
+				}
+				return 'Không tạo được mô tả. Vui lòng thử lại.';
+		}
+	}
+
+	function parseJsonResponse(res) {
+		return res.text().then(function (body) {
+			var json = null;
+			if (body) {
+				try {
+					json = JSON.parse(body);
+				} catch (e) {
+					json = null;
+				}
+			}
+			return { status: res.status, json: json, raw: body };
+		});
+	}
+
 	function requestDescription() {
 		if (loading || !url) {
 			return;
@@ -169,20 +210,22 @@
 			method: 'POST',
 			body: buildFormData(),
 			credentials: 'same-origin',
-			headers: { 'X-Requested-With': 'XMLHttpRequest' },
+			headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json' },
 		})
 			.then(function (res) {
-				return res.json().then(function (json) {
-					return { status: res.status, json: json };
-				});
+				return parseJsonResponse(res);
 			})
 			.then(function (payload) {
-				var json = payload.json || {};
+				var json = payload.json;
+				if (!json || typeof json.ok === 'undefined') {
+					showAlert(humanHttpMessage(payload.status, json), false);
+					return;
+				}
 				if (window.CI_CSRF && json.csrf_hash) {
 					window.CI_CSRF.hash = json.csrf_hash;
 				}
 				if (!json.ok) {
-					showAlert(json.message || 'Không tạo được mô tả.', false);
+					showAlert(humanHttpMessage(payload.status, json), false);
 					return;
 				}
 				if (previewBox) {
@@ -193,8 +236,12 @@
 				}
 				showAlert(json.message || 'Đã tạo mô tả.', true);
 			})
-			.catch(function () {
-				showAlert('Lỗi kết nối. Vui lòng thử lại.', false);
+			.catch(function (err) {
+				if (err && err.name === 'TypeError') {
+					showAlert('Mất kết nối mạng hoặc máy chủ không phản hồi. Kiểm tra mạng rồi thử lại.', false);
+					return;
+				}
+				showAlert('Không hoàn tất yêu cầu. Vui lòng thử lại.', false);
 			})
 			.finally(function () {
 				setLoading(false);

@@ -50,7 +50,7 @@ class AdminDashboardTest extends AdminTestCase
 
         $this->get('/admin')
             ->assertOk()
-            ->assertSee('Tổng quan kinh doanh')
+            ->assertSee('Tổng quan quản trị')
             ->assertSee('Bán hàng')
             ->assertSee('Doanh thu')
             ->assertSee('Đơn đặt hàng')
@@ -74,7 +74,7 @@ class AdminDashboardTest extends AdminTestCase
 
         $this->get('/admin')
             ->assertOk()
-            ->assertSee('Tổng quan kinh doanh')
+            ->assertSee('Tổng quan quản trị')
             ->assertSee('Tồn kho')
             ->assertDontSee('Doanh thu')
             ->assertDontSee('Đơn đặt hàng')

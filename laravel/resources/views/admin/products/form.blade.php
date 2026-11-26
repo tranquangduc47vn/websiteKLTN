@@ -211,6 +211,6 @@
 <link href="{{ url('assets/admin/css/product-ai-description.css') }}?v=1" rel="stylesheet">
 <script src="{{ url('assets/admin/vendor/ckeditor/ckeditor.js') }}"></script>
 <script>window.PRODUCT_AI_DESC = { ckeditorField: 'content' };</script>
-<script src="{{ url('assets/admin/js/product-ai-description.js') }}?v=2" defer></script>
+<script src="{{ url('assets/admin/js/product-ai-description.js') }}?v=3" defer></script>
 <script>if (window.CKEDITOR) { CKEDITOR.replace('content'); }</script>
 @endsection

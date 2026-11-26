@@ -64,4 +64,44 @@ class SupportChatInboxTest extends AdminTestCase
             ->assertSee('Có')
             ->assertSee('Mở chat');
     }
+
+    public function test_conversation_detail_renders_support_chat_layout(): void
+    {
+        $user = User::query()->create([
+            'name' => 'B16 Chat Detail',
+            'email' => 'b16detail.' . Str::lower(Str::random(6)) . '@example.test',
+            'password_hash' => LegacyPassword::hash('secret'),
+            'created_at' => now(),
+        ]);
+        $this->userIds[] = (int) $user->id;
+
+        $conversation = AiConversation::query()->create([
+            'user_id' => $user->id,
+            'guest_token' => '',
+            'staff_id' => 0,
+            'staff_name' => '',
+            'status' => 'waiting_staff',
+            'started' => time(),
+            'last_message' => time(),
+            'unread_staff' => 0,
+            'unread_customer' => 0,
+        ]);
+
+        AiMessage::query()->create([
+            'conversation_id' => $conversation->id,
+            'sender' => 'customer',
+            'content' => 'Xin chào',
+            'meta' => '',
+            'created_at' => now(),
+        ]);
+
+        $this->actingAs($this->makeAdmin(), 'admin');
+
+        $this->get('/admin/support-chat/chat/' . $conversation->id)
+            ->assertOk()
+            ->assertSee('qd-sc-layout', false)
+            ->assertSee('Chờ nhân viên hỗ trợ')
+            ->assertSee('Xin chào')
+            ->assertSee('support-chat.js?v=4', false);
+    }
 }

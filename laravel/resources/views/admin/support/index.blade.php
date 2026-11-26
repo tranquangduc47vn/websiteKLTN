@@ -86,6 +86,9 @@
 							<span class="adm-sc-badge {{ SupportChatPresenter::statusBadgeClass($row->status) }}">
 								{{ SupportChatPresenter::statusLabel($row->status) }}
 							</span>
+							@if ((string) $row->status === 'closed' && ! empty($row->close_reason))
+								<span class="text-muted small d-block mt-1">{{ SupportChatPresenter::closeReasonLabel($row->close_reason) }}</span>
+							@endif
 						</td>
 						<td>{{ SupportChatPresenter::staffLabel($row) }}</td>
 						<td class="text-nowrap small text-muted">

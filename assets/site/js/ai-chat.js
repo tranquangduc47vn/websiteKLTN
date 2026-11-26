@@ -30,6 +30,8 @@
 	var sending = false;
 	var pollTimer = null;
 	var welcomeShown = false;
+	var idleCountdownTimer = null;
+	var idleDeadlineUnix = 0;
 
 	try {
 		conversationId = parseInt(localStorage.getItem(STORAGE_KEY), 10) || 0;
@@ -537,7 +539,9 @@
 				statusTarget.textContent = (staffName || 'Nhân viên') + ' đang hỗ trợ';
 			} else if (chatStatus === 'closed') {
 				statusTarget.textContent = 'Cuộc trò chuyện đã kết thúc';
+				setConversationClosed(true);
 			} else {
+				setConversationClosed(false);
 				statusTarget.textContent = 'Trợ lý AI đang trực tuyến';
 			}
 		}
@@ -599,6 +603,183 @@
 		}
 	}
 
+	function ensureIdleBannerEl() {
+		var existing = document.getElementById('support-chat-idle');
+		if (existing) {
+			return existing;
+		}
+		var el = document.createElement('div');
+		el.id = 'support-chat-idle';
+		el.className = 'support-chat-idle';
+		el.setAttribute('role', 'status');
+		el.hidden = true;
+		el.innerHTML = ''
+			+ '<p class="support-chat-idle__text"></p>'
+			+ '<div class="support-chat-idle__timer" aria-live="polite">Tự kết thúc sau <span data-idle-seconds>60</span> giây</div>'
+			+ '<div class="support-chat-idle__actions">'
+			+ '<button type="button" class="support-chat-idle__btn support-chat-idle__btn--primary" data-idle-action="continue">Tiếp tục trò chuyện</button>'
+			+ '<button type="button" class="support-chat-idle__btn" data-idle-action="end">Kết thúc ngay</button>'
+			+ '</div>';
+		var formEl = document.getElementById('support-chat-form');
+		if (formEl && formEl.parentNode) {
+			formEl.parentNode.insertBefore(el, formEl);
+		} else if (panel) {
+			panel.appendChild(el);
+		}
+		el.addEventListener('click', function (ev) {
+			var btn = ev.target.closest('[data-idle-action]');
+			if (!btn || !conversationId) {
+				return;
+			}
+			if (btn.getAttribute('data-idle-action') === 'continue') {
+				postIdleAction(cfg.idleContinueUrl);
+			} else {
+				postIdleAction(cfg.idleEndUrl);
+			}
+		});
+		return el;
+	}
+
+	function hideIdleBanner() {
+		var el = document.getElementById('support-chat-idle');
+		if (el) {
+			el.hidden = true;
+		}
+		if (idleCountdownTimer) {
+			window.clearInterval(idleCountdownTimer);
+			idleCountdownTimer = null;
+		}
+		idleDeadlineUnix = 0;
+	}
+
+	function setConversationClosed(closed) {
+		if (closed) {
+			widget.classList.add('is-conversation-closed');
+			hideIdleBanner();
+		} else {
+			widget.classList.remove('is-conversation-closed');
+		}
+		if (input) {
+			input.disabled = !!closed;
+		}
+		if (form) {
+			var sendBtn = form.querySelector('.support-chat-panel__send');
+			if (sendBtn) {
+				sendBtn.disabled = !!closed;
+			}
+		}
+	}
+
+	function tickIdleCountdown() {
+		var el = document.getElementById('support-chat-idle');
+		if (!el || el.hidden || !idleDeadlineUnix) {
+			return;
+		}
+		var remain = Math.max(0, idleDeadlineUnix - Math.floor(Date.now() / 1000));
+		var span = el.querySelector('[data-idle-seconds]');
+		if (span) {
+			span.textContent = String(remain);
+		}
+		if (remain <= 0 && idleCountdownTimer) {
+			window.clearInterval(idleCountdownTimer);
+			idleCountdownTimer = null;
+		}
+	}
+
+	function showIdleBanner(idle) {
+		if (!idle || idle.state !== 'prompt') {
+			hideIdleBanner();
+			return;
+		}
+		var banner = ensureIdleBannerEl();
+		var textEl = banner.querySelector('.support-chat-idle__text');
+		if (textEl) {
+			textEl.textContent = idle.message || 'Bạn còn cần hỗ trợ gì thêm không?';
+		}
+		idleDeadlineUnix = parseInt(idle.deadline_at, 10)
+			|| (Math.floor(Date.now() / 1000) + (parseInt(idle.seconds_remaining, 10) || 60));
+		banner.hidden = false;
+		tickIdleCountdown();
+		if (!idleCountdownTimer) {
+			idleCountdownTimer = window.setInterval(tickIdleCountdown, 1000);
+		}
+	}
+
+	function applyIdleFromPoll(data) {
+		if (!data || !data.idle) {
+			return;
+		}
+		if (data.idle.state === 'closed' || data.status === 'closed') {
+			updateStatus('closed');
+			setConversationClosed(true);
+			hideIdleBanner();
+			return;
+		}
+		if (data.idle.state === 'prompt') {
+			setConversationClosed(false);
+			showIdleBanner(data.idle);
+			return;
+		}
+		if (data.idle.state === 'none') {
+			hideIdleBanner();
+			if (data.status && data.status !== 'closed') {
+				setConversationClosed(false);
+			}
+		}
+	}
+
+	function postIdleAction(url) {
+		if (!url || !conversationId || sending) {
+			return;
+		}
+		sending = true;
+		var body = 'conversation_id=' + encodeURIComponent(conversationId);
+		if (window.CI_CSRF) {
+			body += '&' + encodeURIComponent(window.CI_CSRF.name) + '=' + encodeURIComponent(window.CI_CSRF.hash);
+		}
+		fetch(url, {
+			method: 'POST',
+			credentials: 'same-origin',
+			headers: {
+				'Content-Type': 'application/x-www-form-urlencoded',
+				'X-Requested-With': 'XMLHttpRequest',
+			},
+			body: body,
+		})
+			.then(parseJsonResponse)
+			.then(function (data) {
+				sending = false;
+				if (typeof window.applyCsrfResponse === 'function') {
+					window.applyCsrfResponse(data);
+				}
+				if (!data || !data.ok) {
+					appendMessage({
+						sender_type: 'system',
+						content: (data && data.message) ? data.message : 'Không thể xử lý yêu cầu. Vui lòng thử lại.',
+						created: Math.floor(Date.now() / 1000),
+					});
+					return;
+				}
+				if (data.status === 'closed') {
+					updateStatus('closed');
+					setConversationClosed(true);
+					hideIdleBanner();
+					return pollOnce();
+				}
+				hideIdleBanner();
+				setConversationClosed(false);
+				return pollOnce();
+			})
+			.catch(function () {
+				sending = false;
+				appendMessage({
+					sender_type: 'system',
+					content: 'Mất kết nối khi gửi phản hồi. Vui lòng thử lại.',
+					created: Math.floor(Date.now() / 1000),
+				});
+			});
+	}
+
 	function pollOnce() {
 		if (!conversationId || !cfg.pollUrl) {
 			return Promise.resolve(null);
@@ -615,6 +796,7 @@
 				if (data.status) {
 					updateStatus(data.status, data.staff_name);
 				}
+				applyIdleFromPoll(data);
 				ingestMessages(data.messages);
 				return data;
 			})
@@ -689,6 +871,12 @@
 		if (!ensureLoggedIn()) {
 			return;
 		}
+		if (chatStatus === 'closed') {
+			resetConversationStorage();
+			setConversationClosed(false);
+			hideIdleBanner();
+			welcomeShown = false;
+		}
 
 		hideTyping();
 		appendMessage({ sender_type: 'customer', content: text, created: Math.floor(Date.now() / 1000), _local: true });
@@ -730,6 +918,17 @@
 					if (data && data.login_required) {
 						customerLoggedIn = false;
 						showLoginRequiredMessage();
+						return;
+					}
+					if (data && data.conversation_closed) {
+						resetConversationStorage();
+						setConversationClosed(true);
+						updateStatus('closed');
+						appendMessage({
+							sender_type: 'system',
+							content: data.message || 'Cuộc trò chuyện đã kết thúc. Gửi lại để bắt đầu cuộc trò chuyện mới.',
+							created: Math.floor(Date.now() / 1000),
+						});
 						return;
 					}
 					var errMsg = (data && data.message)

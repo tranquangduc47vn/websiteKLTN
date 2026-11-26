@@ -18,7 +18,10 @@ use Illuminate\Support\Facades\DB;
  */
 class ChatService
 {
-    public function __construct(private readonly GeminiClient $gemini) {}
+    public function __construct(
+        private readonly GeminiClient $gemini,
+        private readonly ChatIdleTimeout $idle,
+    ) {}
 
     /**
      * @return array<string, mixed>
@@ -43,9 +46,15 @@ class ChatService
         $conversation = $this->ownConversation((int) $user->id, $conversationId);
         $status = (string) $conversation->status;
         if ($status === 'closed') {
-            $conversation->status = 'ai_active';
-            $conversation->save();
-            $status = 'ai_active';
+            return [
+                'ok' => false,
+                'conversation_closed' => true,
+                'message' => 'Cuộc trò chuyện đã kết thúc. Vui lòng gửi lại để bắt đầu cuộc trò chuyện mới.',
+                'status' => 'closed',
+            ];
+        }
+        if ($conversationId > 0 && (int) $conversation->id !== $conversationId) {
+            $conversationId = (int) $conversation->id;
         }
         if ($status === 'staff_joined') {
             if ($message !== '') {
@@ -207,11 +216,16 @@ class ChatService
             return ['ok' => true, 'messages' => []];
         }
 
-        return [
+        $conversation->refresh();
+        $idle = $this->idle->evaluateForCustomer($conversation);
+        $conversation->refresh();
+
+        return array_merge([
             'ok' => true,
             'conversation_id' => (int) $conversation->id,
+            'status' => (string) $conversation->status,
             'messages' => $this->messageRows((int) $conversation->id, 0),
-        ];
+        ], $idle);
     }
 
     /**
@@ -232,13 +246,47 @@ class ChatService
             $conversation->save();
         }
 
-        return [
+        $idle = $this->idle->evaluateForCustomer($conversation);
+        $conversation->refresh();
+
+        return array_merge([
             'ok' => true,
             'conversation_id' => (int) $conversation->id,
             'status' => (string) $conversation->status,
             'staff_name' => (string) $conversation->staff_name,
             'messages' => $this->messageRows((int) $conversation->id, $afterId),
-        ];
+        ], $idle);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function customerIdleContinue(int $conversationId): array
+    {
+        $user = Auth::guard('web')->user();
+        if (! $user instanceof User) {
+            return ['ok' => false, 'login_required' => true, 'message' => 'Bạn cần đăng nhập tài khoản để sử dụng hỗ trợ khách hàng.'];
+        }
+
+        return $this->idle->customerContinue($conversationId, (int) $user->id);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function customerIdleEnd(int $conversationId): array
+    {
+        $user = Auth::guard('web')->user();
+        if (! $user instanceof User) {
+            return ['ok' => false, 'login_required' => true, 'message' => 'Bạn cần đăng nhập tài khoản để sử dụng hỗ trợ khách hàng.'];
+        }
+
+        $result = $this->idle->customerEnd($conversationId, (int) $user->id);
+        if (($result['ok'] ?? false) && ($result['status'] ?? '') === 'closed') {
+            $result['idle'] = ['supported' => $this->idle->enabled(), 'state' => 'closed'];
+        }
+
+        return $result;
     }
 
     public function staffSend(int $conversationId, int $staffId, string $staffName, string $message): array
@@ -298,23 +346,28 @@ class ChatService
     {
         if ($conversationId > 0) {
             $existing = AiConversation::query()->where('id', $conversationId)->where('user_id', $userId)->first();
-            if ($existing) {
+            if ($existing && (string) $existing->status !== 'closed') {
                 return $existing;
             }
         }
-        $now = time();
 
-        return AiConversation::query()->create([
+        $now = now();
+        $payload = [
             'user_id' => $userId,
             'guest_token' => '',
             'staff_id' => 0,
             'staff_name' => '',
             'status' => 'ai_active',
-            'started_at' => now(),
-            'last_message_at' => now(),
+            'started_at' => $now,
+            'last_message_at' => $now,
             'unread_staff' => 0,
             'unread_customer' => 0,
-        ]);
+        ];
+        if ($this->idle->enabled()) {
+            $payload['last_activity_at'] = $now;
+        }
+
+        return AiConversation::query()->create($payload);
     }
 
     /**
@@ -446,6 +499,13 @@ class ChatService
             'meta' => $meta === [] ? '' : json_encode($meta, JSON_UNESCAPED_UNICODE),
             'created_at' => now(),
         ]);
+        if (in_array($sender, ['customer', 'ai', 'staff'], true)) {
+            $conversation = AiConversation::query()->find($conversationId);
+            if ($conversation) {
+                $conversation->last_message_at = now();
+                $this->idle->bumpActivity($conversation);
+            }
+        }
 
         return (int) $row->id;
     }
@@ -458,6 +518,7 @@ class ChatService
             $conversation->unread_staff = 1;
         }
         $conversation->save();
+        $this->idle->bumpActivity($conversation->fresh() ?? $conversation);
     }
 
     /**
@@ -602,12 +663,7 @@ class ChatService
         if ((int) $conversation->staff_id > 0 && (int) $conversation->staff_id !== $staffId) {
             return ['ok' => false, 'message' => 'Bạn không phải nhân viên phụ trách.'];
         }
-        $this->log((int) $conversation->id, 'system', $farewell);
-        $conversation->staff_id = 0;
-        $conversation->staff_name = '';
-        $conversation->status = 'closed';
-        $conversation->last_message_at = now();
-        $conversation->save();
+        $this->idle->closeConversation($conversation, ChatIdleTimeout::REASON_STAFF, $farewell);
 
         return ['ok' => true, 'status' => 'closed'];
     }

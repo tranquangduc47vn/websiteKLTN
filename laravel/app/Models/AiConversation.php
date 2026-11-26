@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Model cho bảng `ai_conversation` (cuộc trò chuyện AI + nhân viên).
@@ -26,8 +27,27 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  */
 class AiConversation extends BaseModel
 {
+    /** @var list<string> */
+    private const IDLE_OPTIONAL_COLUMNS = [
+        'last_activity_at',
+        'idle_prompt_at',
+        'closed_at',
+        'close_reason',
+    ];
 
     protected $table = 'ai_conversations';
+
+    protected static function booted(): void
+    {
+        static::saving(function (self $model): void {
+            $table = $model->getTable();
+            foreach (self::IDLE_OPTIONAL_COLUMNS as $column) {
+                if (! Schema::hasColumn($table, $column)) {
+                    unset($model->attributes[$column]);
+                }
+            }
+        });
+    }
 
     public const STATUS_OPEN = 'open';
     public const STATUS_STAFF_JOINED = 'staff_joined';
@@ -41,6 +61,9 @@ class AiConversation extends BaseModel
             'staff_id' => 'int',
             'started_at' => 'datetime',
             'last_message_at' => 'datetime',
+            'last_activity_at' => 'datetime',
+            'idle_prompt_at' => 'datetime',
+            'closed_at' => 'datetime',
             'unread_staff' => 'bool',
             'unread_customer' => 'bool',
         ];

@@ -60,11 +60,13 @@ window.__SUPPORT_CHAT_CONFIG__ = {
 	welcomeMessage: @json($welcome),
 	welcomeIntro: @json((string) config('ai.welcome_intro')),
 	pollIntervalMs: {{ (int) config('ai.poll_interval_ms', 1500) }},
+	idleContinueUrl: @json(url('ai-assistant/idle-continue')),
+	idleEndUrl: @json(url('ai-assistant/idle-end')),
 	customerLoggedIn: {{ $loggedIn ? 'true' : 'false' }},
 	loginUrl: @json(url('dang-nhap')),
 	registerUrl: @json(url('dang-ky'))
 };
 </script>
-<link rel="stylesheet" href="{{ \App\Support\Storefront\Shop::assetUrl('css/ai-chat.css') }}?v=5">
-<script src="{{ \App\Support\Storefront\Shop::assetUrl('js/ai-chat.js') }}?v=11" defer></script>
+<link rel="stylesheet" href="{{ \App\Support\Storefront\Shop::assetUrl('css/ai-chat.css') }}?v=6">
+<script src="{{ \App\Support\Storefront\Shop::assetUrl('js/ai-chat.js') }}?v=12" defer></script>
 @endif

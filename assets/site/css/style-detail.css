@@ -285,6 +285,34 @@ div.col-md-3:has(form) {
     margin-bottom: 8px !important;
 }
 
+.style2-product-desc h2 {
+    font-size: clamp(1.125rem, 1.6vw, 1.35rem);
+    font-weight: 500;
+    color: #222;
+    margin: 0 0 0.75rem;
+    line-height: 1.35;
+}
+
+.style2-product-desc h3 {
+    font-size: 14px;
+    font-weight: 500;
+    color: #333;
+    margin: 1rem 0 0.5rem;
+    letter-spacing: 0.02em;
+    text-transform: none;
+}
+
+.style2-product-desc h3:first-of-type {
+    margin-top: 0.25rem;
+}
+
+.style2-product-desc ul,
+.style2-product-desc ol {
+    list-style: none;
+    padding-left: 0;
+    margin: 0 0 8px;
+}
+
 .style2-divider {
     border: none !important;
     border-top: 1px solid #eee !important;

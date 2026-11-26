@@ -62,6 +62,36 @@ class AiAssistantController extends Controller
         ));
     }
 
+    public function idleContinue(Request $request): JsonResponse
+    {
+        if ($denied = $this->loginRequired()) {
+            return $denied;
+        }
+        if (! $request->isMethod('post')) {
+            return response()->json(['ok' => false, 'message' => 'Yêu cầu không hợp lệ.']);
+        }
+
+        return response()->json(array_merge(
+            $this->chat->customerIdleContinue((int) $request->input('conversation_id', 0)),
+            Csrf::jsonMeta()
+        ));
+    }
+
+    public function idleEnd(Request $request): JsonResponse
+    {
+        if ($denied = $this->loginRequired()) {
+            return $denied;
+        }
+        if (! $request->isMethod('post')) {
+            return response()->json(['ok' => false, 'message' => 'Yêu cầu không hợp lệ.']);
+        }
+
+        return response()->json(array_merge(
+            $this->chat->customerIdleEnd((int) $request->input('conversation_id', 0)),
+            Csrf::jsonMeta()
+        ));
+    }
+
     public function productOptions(Request $request, int $id): JsonResponse
     {
         if ($denied = $this->loginRequired()) {
