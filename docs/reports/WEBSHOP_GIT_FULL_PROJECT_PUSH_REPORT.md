@@ -93,7 +93,7 @@ Uncommitted work from prior phases: **265 paths** (PHP, migrations, tests, asset
 
 | Check | Result |
 |-------|--------|
-| `main` vs `origin/main` | **Same commit** `6c07250` |
+| `main` vs `origin/main` | **Same commit** `a8946ad` (feature `6c07250` + this report) |
 | Working tree | Clean after push (ignored local QA artifacts remain on disk) |
 | Remote | https://github.com/tranquangduc47vn/websiteKLTN.git @ `main` |
 
