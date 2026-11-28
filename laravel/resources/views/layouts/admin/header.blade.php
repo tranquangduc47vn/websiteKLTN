@@ -13,7 +13,7 @@
 		'users' => 'Khách hàng',
 		'voucher' => 'Voucher',
 		'inventory' => 'Tồn kho',
-		'receipts' => 'Phiếu nhập',
+		'receipts' => 'Nhập Kho',
 		'stock-movements' => 'Lịch sử biến động',
 		'suppliers' => 'Nhà cung cấp',
 		'slider' => 'Slider',

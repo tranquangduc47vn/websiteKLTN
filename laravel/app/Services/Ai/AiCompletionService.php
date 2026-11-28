@@ -3,6 +3,7 @@
 namespace App\Services\Ai;
 
 use App\Models\AiModel;
+use App\Support\Ai\AiFeature;
 use App\Support\Ai\AiModelCredentials;
 
 /**
@@ -13,6 +14,7 @@ class AiCompletionService
     public function __construct(
         private readonly AIModelManager $models,
         private readonly AIProviderManager $providers,
+        private readonly AiUsageRecorder $usageRecorder,
     ) {}
 
     /**
@@ -31,8 +33,8 @@ class AiCompletionService
             return ['ok' => false, 'content' => '', 'error' => 'missing_api_key'];
         }
 
-        return $this->providers->driver($credentials->provider)
-            ->generateFromUserParts($userParts, $system, $generationConfig, $credentials);
+        return $this->publicResult($this->invokeRaw($feature, $credentials, fn () => $this->providers->driver($credentials->provider)
+            ->generateFromUserParts($userParts, $system, $generationConfig, $credentials)));
     }
 
     /**
@@ -46,18 +48,49 @@ class AiCompletionService
             return ['ok' => false, 'content' => '', 'error' => 'missing_api_key'];
         }
 
-        return $this->providers->driver($credentials->provider)
-            ->complete($messages, $credentials);
+        return $this->publicResult($this->invokeRaw($feature, $credentials, fn () => $this->providers->driver($credentials->provider)
+            ->complete($messages, $credentials)));
     }
 
     public function testModel(AiModel $model): array
     {
         $credentials = $this->models->credentialsFromModel($model);
-        $result = $this->providers->driver($credentials->provider)->testConnection($credentials);
-        $model->last_test_status = $result['ok'] ? 'ok' : ($result['error'] ?: 'failed');
+        $raw = $this->invokeRaw(AiFeature::CONTENT_WRITER, $credentials, fn () => $this->providers->driver($credentials->provider)
+            ->testConnection($credentials));
+        $model->last_test_status = ($raw['ok'] ?? false) ? 'ok' : ((string) ($raw['error'] ?? 'failed'));
         $model->last_tested_at = now();
         $model->save();
 
-        return $result;
+        return array_merge($this->publicResult($raw), [
+            'message' => (string) ($raw['message'] ?? ($raw['ok'] ?? false ? 'OK' : '')),
+        ]);
+    }
+
+    /**
+     * @param  callable(): array<string, mixed>  $call
+     * @return array<string, mixed>
+     */
+    private function invokeRaw(string $feature, AiModelCredentials $credentials, callable $call): array
+    {
+        $start = microtime(true);
+        $raw = $call();
+        $durationMs = (int) round((microtime(true) - $start) * 1000);
+        $configId = $this->models->resolveConfigurationId($feature, $credentials);
+        $this->usageRecorder->record($feature, $configId, $credentials, $raw, $durationMs);
+
+        return $raw;
+    }
+
+    /**
+     * @param  array<string, mixed>  $raw
+     * @return array{ok: bool, content: string, error: string}
+     */
+    private function publicResult(array $raw): array
+    {
+        return [
+            'ok' => (bool) ($raw['ok'] ?? false),
+            'content' => (string) ($raw['content'] ?? ''),
+            'error' => (string) ($raw['error'] ?? ''),
+        ];
     }
 }

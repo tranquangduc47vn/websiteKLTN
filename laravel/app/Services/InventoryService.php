@@ -5,7 +5,9 @@ namespace App\Services;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\StockMovement;
+use App\Services\Inventory\FifoInventoryService;
 use Illuminate\Support\Facades\DB;
+use RuntimeException;
 
 /**
  * Tồn kho chỉ nằm ở product_variants.stock.
@@ -14,8 +16,10 @@ use Illuminate\Support\Facades\DB;
  */
 class InventoryService
 {
-    public function __construct(private readonly VariantStockService $stock)
-    {
+    public function __construct(
+        private readonly VariantStockService $stock,
+        private readonly FifoInventoryService $fifo,
+    ) {
     }
 
     /**
@@ -126,39 +130,60 @@ class InventoryService
 
         $result = ['ok' => false, 'message' => 'Điều chỉnh thất bại.'];
 
-        DB::transaction(function () use ($variantId, $newQty, $note, $adminId, &$result) {
-            $variant = ProductVariant::query()->where('id', $variantId)->lockForUpdate()->first();
-            if (! $variant) {
-                $result = ['ok' => false, 'message' => 'Biến thể không tồn tại.'];
+        try {
+            DB::transaction(function () use ($variantId, $newQty, $note, $adminId, &$result) {
+                $variant = ProductVariant::query()->where('id', $variantId)->lockForUpdate()->first();
+                if (! $variant) {
+                    $result = ['ok' => false, 'message' => 'Biến thể không tồn tại.'];
 
-                return;
-            }
+                    return;
+                }
 
-            $before = (int) $variant->stock;
-            $delta = $newQty - $before;
-            if ($delta === 0) {
-                $result = ['ok' => false, 'message' => 'Tồn kho không thay đổi.'];
+                $before = (int) $variant->stock;
+                $delta = $newQty - $before;
+                if ($delta === 0) {
+                    $result = ['ok' => false, 'message' => 'Tồn kho không thay đổi.'];
 
-                return;
-            }
+                    return;
+                }
 
-            $variant->stock = $newQty;
-            $variant->save();
+                $variant->stock = $newQty;
+                $variant->save();
 
-            $this->writeMovement(
-                $variant,
-                StockMovement::TYPE_ADJUST,
-                $delta,
-                $before,
-                $newQty,
-                StockMovement::REFERENCE_ADJUSTMENT,
-                null,
-                $note,
-                $adminId
-            );
+                $movementId = $this->writeMovement(
+                    $variant,
+                    StockMovement::TYPE_ADJUST,
+                    $delta,
+                    $before,
+                    $newQty,
+                    StockMovement::REFERENCE_ADJUSTMENT,
+                    null,
+                    $note,
+                    $adminId
+                );
 
-            $result = ['ok' => true, 'message' => 'Đã điều chỉnh tồn kho biến thể ' . $variant->sku . '.'];
-        });
+                if ($this->fifo->isEnabled()) {
+                    $pid = (int) $variant->product_id;
+                    if ($delta > 0) {
+                        $unitCost = $this->fifo->resolveDefaultUnitCostForVariant($variant);
+                        $this->fifo->createAdjustmentIncreaseLayer(
+                            $pid,
+                            $variantId,
+                            $delta,
+                            $unitCost,
+                            $movementId > 0 ? $movementId : null
+                        );
+                    } elseif ($delta < 0) {
+                        $this->fifo->consumeLayersForQty($variantId, abs($delta));
+                    }
+                    $this->fifo->assertLayersMatchStock($variantId, $newQty);
+                }
+
+                $result = ['ok' => true, 'message' => 'Đã điều chỉnh tồn kho biến thể ' . $variant->sku . '.'];
+            });
+        } catch (RuntimeException $e) {
+            return ['ok' => false, 'message' => $e->getMessage()];
+        }
 
         return $result;
     }
@@ -176,7 +201,9 @@ class InventoryService
         int $receiptId,
         string $receiptCode,
         int $adminId,
-        int $now
+        int $now,
+        int $productId = 0,
+        ?int $stockReceiptItemId = null,
     ): array {
         unset($now);
 
@@ -204,6 +231,11 @@ class InventoryService
             'Nhập kho ' . $receiptCode,
             $adminId
         );
+
+        if ($this->fifo->isEnabled() && $stockReceiptItemId !== null && $stockReceiptItemId > 0 && $qty > 0) {
+            $pid = $productId > 0 ? $productId : (int) $variant->product_id;
+            $this->fifo->createLayerFromReceipt($pid, $variantId, $stockReceiptItemId, $qty, $unitCost, now());
+        }
 
         $lineAmount = $subtotal > 0 ? $subtotal : ($unitCost * $qty);
 
@@ -235,8 +267,8 @@ class InventoryService
         ?int $referenceId,
         string $note,
         int $actorId
-    ): void {
-        StockMovement::query()->create([
+    ): int {
+        $row = StockMovement::query()->create([
             'variant_id' => (int) $variant->id,
             'color_name' => (string) $variant->color_name,
             'size_name' => (string) $variant->size_name,
@@ -249,5 +281,7 @@ class InventoryService
             'note' => $note,
             'created_by' => $actorId > 0 ? $actorId : null,
         ]);
+
+        return (int) $row->id;
     }
 }

@@ -7,6 +7,7 @@ use App\Http\Requests\Admin\StoreReceiptRequest;
 use App\Http\Requests\Admin\UpdateReceiptRequest;
 use App\Models\StockReceipt;
 use App\Models\Supplier;
+use App\Services\StockReceipt\StockReceiptQuickProductService;
 use App\Services\StockReceiptService;
 use App\Support\Admin\AdminPermission;
 use Illuminate\Http\JsonResponse;
@@ -22,8 +23,10 @@ use Illuminate\View\View;
  */
 class StockReceiptController extends Controller
 {
-    public function __construct(private readonly StockReceiptService $receipts)
-    {
+    public function __construct(
+        private readonly StockReceiptService $receipts,
+        private readonly StockReceiptQuickProductService $quickProducts,
+    ) {
     }
 
     public function index(Request $request): View|RedirectResponse
@@ -78,7 +81,9 @@ class StockReceiptController extends Controller
             (int) $request->input('supplier_id'),
             (string) $request->input('note', ''),
             $request->lines(),
-            (int) Auth::guard('admin')->id()
+            (int) Auth::guard('admin')->id(),
+            $request->marginConfirmations(),
+            $request->marginConfirmBases()
         );
         if ($result['ok']) {
             return redirect()->to(url('admin/stock-receipts/view/' . $result['receipt_id']))
@@ -146,7 +151,18 @@ class StockReceiptController extends Controller
         }
 
         $receiptId = (int) $request->input('receipt_id', $id);
-        $result = $this->receipts->confirm($receiptId, (int) Auth::guard('admin')->id());
+        $confirmed = array_values(array_unique(array_filter(array_map(
+            'intval',
+            (array) $request->input('margin_confirm', [])
+        ), fn (int $id) => $id > 0)));
+        $bases = [];
+        foreach ((array) $request->input('margin_confirm_basis', []) as $key => $value) {
+            $vid = (int) $key;
+            if ($vid > 0) {
+                $bases[$vid] = (float) $value;
+            }
+        }
+        $result = $this->receipts->confirm($receiptId, (int) Auth::guard('admin')->id(), $confirmed, $bases);
 
         return redirect()->to(url('admin/stock-receipts/view/' . $receiptId))
             ->with($result['ok'] ? 'message_success' : 'message_fail', $result['message']);
@@ -193,8 +209,86 @@ class StockReceiptController extends Controller
             'filter_products' => $this->filterProducts($request),
             'filter_options' => $this->filterOptions($request),
             'recent_variants' => $this->recentVariants(),
+            'preview_margin' => $this->previewMargin($request),
+            'quick_product' => $this->quickProduct($request),
             default => abort(404),
         };
+    }
+
+    private function previewMargin(Request $request): JsonResponse
+    {
+        if ($denied = $this->pickerDenied()) {
+            return $denied;
+        }
+        if (! $request->isMethod('post')) {
+            return response()->json(['ok' => false, 'message' => 'Method not allowed'], 405);
+        }
+
+        $lines = $this->linesFromMarginRequest($request);
+        $result = $this->receipts->previewMarginWarnings($lines);
+        if (empty($result['ok'])) {
+            return response()->json([
+                'ok' => false,
+                'message' => (string) ($result['message'] ?? 'Dữ liệu phiếu không hợp lệ.'),
+                'warnings' => [],
+            ], 422);
+        }
+
+        return response()->json([
+            'ok' => true,
+            'warnings' => $result['warnings'] ?? [],
+        ]);
+    }
+
+    private function quickProduct(Request $request): JsonResponse
+    {
+        if ($denied = $this->pickerDenied()) {
+            return $denied;
+        }
+        if (! AdminPermission::can(Auth::guard('admin')->user(), 'stock.receipt')) {
+            return response()->json(['ok' => false, 'message' => 'Forbidden'], 403);
+        }
+        if (! $request->isMethod('post')) {
+            return response()->json(['ok' => false, 'message' => 'Method not allowed'], 405);
+        }
+
+        $result = $this->quickProducts->create([
+            'name' => (string) $request->input('name', ''),
+            'catalog_id' => (int) $request->input('catalog_id', 0),
+            'sku' => (string) $request->input('sku', ''),
+            'color' => (string) $request->input('color', ''),
+            'size' => (string) $request->input('size', ''),
+            'brand' => (string) $request->input('brand', ''),
+            'content' => (string) $request->input('content', ''),
+        ]);
+
+        $status = $result['ok'] ? 200 : 422;
+
+        return response()->json($result, $status);
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function linesFromMarginRequest(Request $request): array
+    {
+        $variantIds = (array) $request->input('variant_id', []);
+        $qtys = (array) $request->input('qty', []);
+        $costs = (array) $request->input('unit_cost', []);
+        $lines = [];
+        foreach ($variantIds as $i => $variantId) {
+            $vid = (int) $variantId;
+            if ($vid <= 0) {
+                continue;
+            }
+            $lines[] = [
+                'variant_id' => $vid,
+                'qty' => (int) ($qtys[$i] ?? 0),
+                'unit_cost' => (float) ($costs[$i] ?? 0),
+            ];
+        }
+
+        return $lines;
     }
 
     private function edit(int $id): View|RedirectResponse

@@ -67,3 +67,14 @@ user_guide_src/cilexer/pycilexer.egg-info/*
 .cursor/
 *.swp
 *~
+
+# Laravel local ops / audit artifacts (not source; keep on disk)
+/laravel/storage/*.json
+/laravel/storage/backup_rehearsal/
+/laravel/storage/backup_verification/
+/laravel/storage/framework/*.php
+/laravel/storage/framework/*.json
+/laravel/storage/framework/*.lock
+*.htaccess.backup*
+*.bak*
+/laravel/.phpunit.result.cache

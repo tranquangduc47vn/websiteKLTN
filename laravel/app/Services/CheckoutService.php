@@ -10,6 +10,8 @@ use App\Models\Transaction;
 use App\Models\User;
 use App\Services\Checkout\CheckoutFailedException;
 use App\Services\Checkout\CheckoutResult;
+use App\Services\Inventory\FifoInventoryService;
+use App\Support\Inventory\FifoLayerSource;
 use App\Support\Payment\BankTransfer;
 use App\Support\Storefront\Loyalty;
 use Illuminate\Contracts\Session\Session;
@@ -53,6 +55,7 @@ class CheckoutService
         private readonly VoucherService $vouchers,
         private readonly InventoryService $inventory,
         private readonly LoyaltyService $loyalty,
+        private readonly FifoInventoryService $fifo,
     ) {
     }
 
@@ -225,14 +228,14 @@ class CheckoutService
                     $size = (string) $line['size'];
                     $color = (string) $line['color'];
                     $cost = 0.0;
-                    if ($variantId > 0) {
+                    if ($variantId > 0 && ! $this->fifo->isEnabled()) {
                         $cost = (float) (ProductVariant::query()->where('id', $variantId)->value('cost_price') ?? 0);
                     }
 
                     $qty = (int) $line['qty'];
                     $unitPrice = round((float) ($line['items']['price'] ?? 0), 2);
                     $sku = (string) (ProductVariant::query()->where('id', $variantId)->value('sku') ?? '');
-                    OrderItem::query()->create([
+                    $orderItem = OrderItem::query()->create([
                         'order_id' => (int) $tx->id,
                         'product_id' => (int) $line['items']['id'],
                         'variant_id' => $variantId,
@@ -244,7 +247,19 @@ class CheckoutService
                         'unit_price' => $unitPrice,
                         'line_subtotal' => round($qty * $unitPrice, 2),
                         'cost_price' => max(0, $cost),
+                        'cost_method' => $this->fifo->isEnabled() ? FifoLayerSource::COST_METHOD_FIFO : FifoLayerSource::COST_METHOD_LEGACY,
                     ]);
+
+                    if ($this->fifo->isEnabled() && $variantId > 0) {
+                        try {
+                            $this->fifo->allocateForOrderItem((int) $orderItem->id, $variantId, $qty);
+                        } catch (\Throwable $e) {
+                            throw new CheckoutFailedException(
+                                $e->getMessage() !== '' ? $e->getMessage() : self::MSG_STOCK_FAIL,
+                                CheckoutResult::REDIRECT_CHECKOUT
+                            );
+                        }
+                    }
                 }
 
                 return $tx;
@@ -527,16 +542,17 @@ class CheckoutService
                 $variantId = $resolved['variant_id'] ?? 0;
             }
 
-            $restored = false;
-            if ($variantId > 0) {
-                $result = $this->inventory->restoreForOrder(
+            $fifoLine = $this->fifo->isEnabled() && $item->usesFifoCost();
+            if ($fifoLine) {
+                $this->fifo->restoreForOrderItem((int) $item->id);
+            } elseif ($variantId > 0) {
+                $this->inventory->restoreForOrder(
                     $variantId,
                     $qty,
                     (int) $item->transaction_id,
                     0,
                     'Hoàn kho đơn hàng #' . (int) $item->transaction_id
                 );
-                $restored = ! empty($result['ok']);
             }
 
             if ($reverseBuyed) {

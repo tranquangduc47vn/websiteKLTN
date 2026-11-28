@@ -43,15 +43,12 @@ class ChatService
             return ['ok' => false, 'message' => 'Tin nhắn tối đa ' . $max . ' ký tự.'];
         }
 
+        $previousId = $conversationId;
         $conversation = $this->ownConversation((int) $user->id, $conversationId);
         $status = (string) $conversation->status;
-        if ($status === 'closed') {
-            return [
-                'ok' => false,
-                'conversation_closed' => true,
-                'message' => 'Cuộc trò chuyện đã kết thúc. Vui lòng gửi lại để bắt đầu cuộc trò chuyện mới.',
-                'status' => 'closed',
-            ];
+        $spunNewAfterClosed = $previousId > 0 && (int) $conversation->id !== $previousId;
+        if ($spunNewAfterClosed) {
+            $this->log((int) $conversation->id, 'system', 'Bắt đầu cuộc trò chuyện mới. Trợ lý AI sẵn sàng hỗ trợ bạn.');
         }
         if ($conversationId > 0 && (int) $conversation->id !== $conversationId) {
             $conversationId = (int) $conversation->id;

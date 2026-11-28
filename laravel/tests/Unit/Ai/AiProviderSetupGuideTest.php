@@ -15,7 +15,7 @@ class AiProviderSetupGuideTest extends TestCase
         $providers = array_column($cards, 'provider');
         sort($providers);
 
-        $allowed = AiProviderType::allowed();
+        $allowed = AiProviderType::allowedForManager();
         sort($allowed);
 
         $this->assertSame($allowed, $providers);

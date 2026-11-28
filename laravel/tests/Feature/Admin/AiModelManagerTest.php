@@ -15,9 +15,40 @@ class AiModelManagerTest extends AdminTestCase
 {
     private const KEY = 'test-ai-model-key-32chars-xx';
 
+  /**
+   * @param  list<string>  $modelIds
+   */
+    private function discoverGeminiProof(array $modelIds): string
+    {
+        Http::fake(function (\Illuminate\Http\Client\Request $request) use ($modelIds) {
+            if (! str_contains($request->url(), 'generativelanguage.googleapis.com')) {
+                return Http::response([], 404);
+            }
+
+            return Http::response([
+                'models' => array_map(fn (string $id) => [
+                    'name' => 'models/'.$id,
+                    'supportedGenerationMethods' => ['generateContent'],
+                ], $modelIds),
+            ], 200);
+        });
+        $json = $this->post('/admin/ai-models/discover', [
+            'provider' => 'gemini',
+            'api_key' => self::KEY,
+        ], ['Accept' => 'application/json'])->json();
+        $this->assertTrue($json['ok'], (string) json_encode($json));
+        $this->assertNotEmpty($json['proof_token'] ?? '');
+        foreach ($modelIds as $id) {
+            $this->assertContains($id, array_column($json['models'] ?? [], 'id'));
+        }
+
+        return (string) $json['proof_token'];
+    }
+
     protected function setUp(): void
     {
         parent::setUp();
+        config(['ai.manager_providers' => ['gemini', 'openai']]);
         $this->withoutMiddleware(ValidateCsrfToken::class);
         if (! Schema::hasTable('ai_models')) {
             Artisan::call('migrate', [
@@ -49,7 +80,11 @@ class AiModelManagerTest extends AdminTestCase
         $this->assertStringContainsString('Hướng dẫn cấu hình', $html);
         $this->assertStringContainsString('id="admAiModelSetupGuide"', $html);
         $this->assertStringContainsString('https://aistudio.google.com/apikey', $html);
-        $this->assertStringContainsString('https://platform.openai.com/api-keys', $html);
+        if (in_array('openai', \App\Support\Ai\AiProviderType::allowedForManager(), true)) {
+            $this->assertStringContainsString('https://platform.openai.com/api-keys', $html);
+        } else {
+            $this->assertStringNotContainsString('https://platform.openai.com/api-keys', $html);
+        }
         $this->assertStringContainsString('API Key là thông tin bí mật', $html);
         $this->assertStringContainsString('ai-model-guide.css', $html);
         $this->assertStringNotContainsString(self::KEY, $html);
@@ -59,11 +94,14 @@ class AiModelManagerTest extends AdminTestCase
     {
         $this->actingAs($this->makeAdmin(), 'admin');
 
+        $proof = $this->discoverGeminiProof(['gemini-test-model']);
+
         $response = $this->post('/admin/ai-models', [
             'name' => 'Gemini test',
             'provider' => 'gemini',
             'model_id' => 'gemini-test-model',
             'api_key' => self::KEY,
+            'discovery_proof' => $proof,
             'is_active' => '1',
         ]);
 
@@ -77,24 +115,71 @@ class AiModelManagerTest extends AdminTestCase
         $this->assertStringNotContainsString(self::KEY, (string) $index->getContent());
     }
 
+    public function test_create_form_has_save_control_and_model_id_not_html_required(): void
+    {
+        $this->actingAs($this->makeAdmin(), 'admin');
+
+        $html = (string) $this->get('/admin/ai-models/create')->assertOk()->getContent();
+        $this->assertStringContainsString('id="admAiSaveBtn"', $html);
+        $this->assertStringContainsString('adm-ai-form-actions', $html);
+        $this->assertStringContainsString('name="model_id"', $html);
+        $this->assertStringNotContainsString('name="model_id" id="model_id" value="" required', $html);
+        $this->assertStringContainsString('ai-models-form.js?v=2', $html);
+    }
+
+    public function test_edit_can_rename_without_rediscover_when_config_unchanged(): void
+    {
+        $this->actingAs($this->makeAdmin(), 'admin');
+        $proof = $this->discoverGeminiProof(['gemini-save-edit']);
+        $this->post('/admin/ai-models', [
+            'name' => 'Before rename',
+            'provider' => 'gemini',
+            'model_id' => 'gemini-save-edit',
+            'api_key' => self::KEY,
+            'discovery_proof' => $proof,
+            'is_active' => '1',
+        ])->assertRedirect('/admin/ai-models');
+
+        $model = AiModel::query()->where('name', 'Before rename')->firstOrFail();
+
+        $this->post('/admin/ai-models/'.$model->id, [
+            'name' => 'After rename',
+            'provider' => 'gemini',
+            'model_id' => 'gemini-save-edit',
+            'is_active' => '1',
+            'notes' => 'chỉ đổi tên',
+        ])
+            ->assertRedirect('/admin/ai-models')
+            ->assertSessionHas('message_success');
+
+        $model->refresh();
+        $this->assertSame('After rename', $model->name);
+        $this->assertSame('gemini-save-edit', $model->model_id);
+        $this->assertSame(self::KEY, $model->decryptedApiKey());
+    }
+
     public function test_update_without_new_key_keeps_existing_key(): void
     {
         $this->actingAs($this->makeAdmin(), 'admin');
+        $proof = $this->discoverGeminiProof(['gemini-a', 'gemini-b']);
         $this->post('/admin/ai-models', [
             'name' => 'Keep key',
             'provider' => 'gemini',
             'model_id' => 'gemini-a',
             'api_key' => self::KEY,
+            'discovery_proof' => $proof,
             'is_active' => '1',
         ]);
         $model = AiModel::query()->where('name', 'Keep key')->firstOrFail();
 
-        $this->post('/admin/ai-models/'.$model->id, [
+        $response = $this->post('/admin/ai-models/'.$model->id, [
             'name' => 'Keep key renamed',
             'provider' => 'gemini',
             'model_id' => 'gemini-b',
+            'discovery_proof' => $proof,
             'is_active' => '1',
         ]);
+        $response->assertRedirect('/admin/ai-models');
 
         $model->refresh();
         $this->assertSame('gemini-b', $model->model_id);

@@ -41,6 +41,8 @@ class OrderItem extends BaseModel
         'unit_price',
         'line_subtotal',
         'cost_price',
+        'fifo_cost_total',
+        'cost_method',
     ];
 
     /** @var list<string> */
@@ -57,7 +59,13 @@ class OrderItem extends BaseModel
             'unit_price' => 'decimal:2',
             'line_subtotal' => 'decimal:2',
             'cost_price' => 'decimal:2',
+            'fifo_cost_total' => 'decimal:2',
         ];
+    }
+
+    public function usesFifoCost(): bool
+    {
+        return (string) ($this->attributes['cost_method'] ?? '') === \App\Support\Inventory\FifoLayerSource::COST_METHOD_FIFO;
     }
 
     public function order(): BelongsTo

@@ -348,7 +348,7 @@
 	if (endBtn) {
 		endBtn.addEventListener('click', function () {
 			if (endBtn.disabled || actionInFlight) return;
-			if (!confirm('Kết thúc cuộc trò chuyện? Khách sẽ không thể tiếp tục phiên này.')) return;
+			if (!confirm('Kết thúc phiên hỗ trợ này? Khách vẫn có thể nhắn lại để bắt đầu cuộc trò chuyện mới.')) return;
 			actionInFlight = true;
 			setButtonLoading(endBtn, true);
 			postJson(cfg.endUrl, '')

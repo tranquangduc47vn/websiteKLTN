@@ -57,6 +57,7 @@ class CartSessionService
     public const MSG_ADDED = 'Thêm vào giỏ hàng thành công';
     public const MSG_PRODUCT_MISSING = 'Sản phẩm không tồn tại trong hệ thống!';
     public const MSG_PRODUCT_INACTIVE = 'Sản phẩm này hiện không còn bán.';
+    public const MSG_NOT_SELLABLE = 'Sản phẩm chưa được duyệt giá bán hoặc chưa sẵn sàng để mua.';
     public const MSG_ROW_NOT_FOUND = 'Không tìm thấy sản phẩm trong giỏ hàng';
     public const MSG_PRODUCT_GONE = 'Sản phẩm không còn tồn tại';
     public const MSG_OPTIONS_UPDATED = 'Đã cập nhật size và màu sắc';
@@ -304,6 +305,11 @@ class CartSessionService
                 $changed = true;
                 continue;
             }
+            if (! $product->isSellable()) {
+                $removed[] = (string) $product->name;
+                $changed = true;
+                continue;
+            }
 
             $qty = max(1, (int) ($item['qty'] ?? 1));
             $check = $this->stock->validateCartQuantity(
@@ -407,6 +413,9 @@ class CartSessionService
         }
         if ((string) $product->status !== Product::STATUS_ACTIVE) {
             return CartActionResult::failure(CartActionResult::PRODUCT_INACTIVE, self::MSG_PRODUCT_INACTIVE, $cart, [], $product);
+        }
+        if (! $product->isSellable()) {
+            return CartActionResult::failure(CartActionResult::NOT_SELLABLE, self::MSG_NOT_SELLABLE, $cart, [], $product);
         }
 
         $options = $this->normalizeOptions($product, $size, $color);

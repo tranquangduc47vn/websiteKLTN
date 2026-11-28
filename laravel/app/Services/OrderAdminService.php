@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\OrderItem;
 use App\Models\Product;
+use App\Services\Inventory\FifoInventoryService;
 use App\Models\Transaction;
 use Illuminate\Support\Facades\DB;
 
@@ -19,6 +20,7 @@ class OrderAdminService
         private readonly InventoryService $inventory,
         private readonly VariantStockService $stock,
         private readonly LoyaltyService $loyalty,
+        private readonly FifoInventoryService $fifo,
     ) {
     }
 
@@ -307,16 +309,17 @@ class OrderAdminService
             $resolved = $this->stock->resolveVariant($product, (string) $item->color, (string) $item->size);
             $variantId = (int) ($resolved['variant_id'] ?? 0);
         }
-        $restored = false;
-        if ($variantId > 0) {
-            $result = $this->inventory->restoreForOrder(
+        $fifoLine = $this->fifo->isEnabled() && $item->usesFifoCost();
+        if ($fifoLine) {
+            $this->fifo->restoreForOrderItem((int) $item->id);
+        } elseif ($variantId > 0) {
+            $this->inventory->restoreForOrder(
                 $variantId,
                 $qty,
                 (int) $item->order_id,
                 0,
                 'Hoàn kho đơn hàng #' . (int) $item->order_id
             );
-            $restored = ! empty($result['ok']);
         }
         if ($reverseBuyed) {
             Product::query()->where('id', $product->id)->update([

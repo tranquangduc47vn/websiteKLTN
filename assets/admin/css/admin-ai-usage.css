@@ -1,0 +1,12 @@
+.adm-ai-usage-provider {
+	font-size: 0.8125rem;
+	padding: 0.35rem 0.75rem;
+}
+
+.adm-ai-stat .stat-value {
+	font-size: 1.15rem;
+}
+
+.adm-ai-meta dt {
+	color: var(--admin-text-muted, #64748b);
+}

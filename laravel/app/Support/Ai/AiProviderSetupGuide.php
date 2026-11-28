@@ -21,7 +21,7 @@ final class AiProviderSetupGuide
     {
         $out = [];
 
-        foreach (AiProviderType::allowed() as $provider) {
+        foreach (AiProviderType::allowedForManager() as $provider) {
             $card = self::card($provider);
             if ($card !== null) {
                 $out[] = $card;

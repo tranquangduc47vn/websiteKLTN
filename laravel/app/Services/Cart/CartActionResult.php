@@ -15,6 +15,7 @@ final class CartActionResult
     public const OK = 'ok';
     public const PRODUCT_MISSING = 'product_missing';
     public const PRODUCT_INACTIVE = 'product_inactive';
+    public const NOT_SELLABLE = 'not_sellable';
     public const OUT_OF_STOCK = 'out_of_stock';
     public const NOT_FOUND = 'not_found';
     public const INVALID = 'invalid';

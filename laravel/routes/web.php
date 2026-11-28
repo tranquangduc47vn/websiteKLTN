@@ -546,12 +546,14 @@ Route::prefix('admin')->name('admin.')->group(function () {
             Route::get('ai-models', [\App\Http\Controllers\Admin\AiModelController::class, 'index'])->name('admin.ai-models.index');
             Route::get('ai-models/create', [\App\Http\Controllers\Admin\AiModelController::class, 'create']);
             Route::post('ai-models', [\App\Http\Controllers\Admin\AiModelController::class, 'store']);
+            Route::post('ai-models/discover', [\App\Http\Controllers\Admin\AiModelController::class, 'discoverModels']);
             Route::get('ai-models/{id}/edit', [\App\Http\Controllers\Admin\AiModelController::class, 'edit'])->whereNumber('id');
             Route::post('ai-models/{id}', [\App\Http\Controllers\Admin\AiModelController::class, 'update'])->whereNumber('id');
             Route::delete('ai-models/{id}/delete', [\App\Http\Controllers\Admin\AiModelController::class, 'destroy'])->whereNumber('id');
             Route::post('ai-models/{id}/default', [\App\Http\Controllers\Admin\AiModelController::class, 'setDefault'])->whereNumber('id');
             Route::post('ai-models/{id}/test', [\App\Http\Controllers\Admin\AiModelController::class, 'testConnection'])->whereNumber('id');
             Route::post('ai-models/bindings', [\App\Http\Controllers\Admin\AiModelController::class, 'saveBindings']);
+            Route::get('ai-usage', [\App\Http\Controllers\Admin\AiUsageController::class, 'index'])->name('admin.ai-usage');
         });
 
         // Hỗ trợ chat (admin) — order.chat = level 0, 1 và 2

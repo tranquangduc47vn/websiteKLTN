@@ -2,12 +2,38 @@
 
 @section('content')
 @php
+	$sortCol = (string) ($filters['sort'] ?? 'id');
+	$sortDir = (string) ($filters['dir'] ?? 'desc');
 	$query = array_filter([
 		'name' => $filters['name'] ?? '',
 		'catalog_id' => $filters['catalog_id'] ?? '',
 		'status' => $filters['status'] ?? '',
+		'sort' => $sortCol !== 'id' ? $sortCol : '',
+		'dir' => ($sortCol !== 'id' || $sortDir !== 'desc') ? $sortDir : '',
 	], fn ($value) => $value !== '' && $value !== null);
 	$qs = $query === [] ? '' : ('?' . http_build_query($query));
+	$productSortHref = function (string $column) use ($filters, $sortCol, $sortDir): string {
+		$nextDir = 'asc';
+		if ($sortCol === $column) {
+			$nextDir = $sortDir === 'asc' ? 'desc' : 'asc';
+		} elseif (in_array($column, ['id', 'price', 'stock'], true)) {
+			$nextDir = 'desc';
+		}
+		$params = array_filter([
+			'name' => $filters['name'] ?? '',
+			'catalog_id' => $filters['catalog_id'] ?? '',
+			'status' => $filters['status'] ?? '',
+			'sort' => $column,
+			'dir' => $nextDir,
+		], fn ($value) => $value !== '' && $value !== null);
+		return url('admin/products/index') . ($params === [] ? '' : ('?' . http_build_query($params)));
+	};
+	$productSortIcon = function (string $column) use ($sortCol, $sortDir): string {
+		if ($sortCol !== $column) {
+			return 'fa-sort';
+		}
+		return $sortDir === 'asc' ? 'fa-sort-up' : 'fa-sort-down';
+	};
 	$total = (int) $page['total'];
 	$offset = (int) $page['offset'];
 	$per = \App\Services\ProductAdminService::PER_PAGE;
@@ -34,12 +60,14 @@
 </div>
 <div class="admin-card">
 	<div class="admin-card-body">
-		<form class="row g-2 align-items-end adm-filter" method="get" action="{{ url('admin/products/index') }}">
-			<div class="col-12 col-md-4">
+		<form class="row g-2 align-items-end adm-filter adm-filter--even" method="get" action="{{ url('admin/products/index') }}">
+			<input type="hidden" name="sort" value="{{ $sortCol }}">
+			<input type="hidden" name="dir" value="{{ $sortDir }}">
+			<div class="col-12 col-lg">
 				<label for="search_name" class="form-label">Tên sản phẩm</label>
 				<input type="search" name="name" id="search_name" class="form-control" value="{{ $filters['name'] }}">
 			</div>
-			<div class="col-12 col-md-3">
+			<div class="col-12 col-lg">
 				<label for="search_catalog" class="form-label">Danh mục</label>
 				<select name="catalog_id" id="search_catalog" class="form-select">
 					<option value="">-- Tất cả danh mục --</option>
@@ -55,7 +83,7 @@
 					@endforeach
 				</select>
 			</div>
-			<div class="col-12 col-md-2">
+			<div class="col-12 col-lg">
 				<label for="search_status" class="form-label">Trạng thái bán</label>
 				<select name="status" id="search_status" class="form-select">
 					<option value="" @selected($filters['status'] === '')>Tất cả</option>
@@ -63,9 +91,12 @@
 					<option value="0" @selected($filters['status'] === '0')>Ngừng kinh doanh</option>
 				</select>
 			</div>
-			<div class="col-12 col-md-3 d-flex flex-wrap gap-2">
-				<button class="btn btn-primary" type="submit">Tìm kiếm</button>
-				<a class="btn btn-outline-secondary" href="{{ url('admin/products') }}">Xóa bộ lọc</a>
+			<div class="col-12 col-lg">
+				<label class="form-label adm-filter-actions-spacer d-none d-lg-block" aria-hidden="true">&nbsp;</label>
+				<div class="adm-filter-actions d-flex gap-2">
+					<button class="btn btn-primary flex-fill" type="submit">Tìm kiếm</button>
+					<a class="btn btn-outline-secondary flex-fill" href="{{ url('admin/products') }}">Xóa bộ lọc</a>
+				</div>
 			</div>
 		</form>
 	</div>
@@ -75,16 +106,58 @@
 	@csrf
 	<div class="admin-card">
 		<div class="table-responsive adm-table-wrap">
-			<table class="table admin-table table-hover mb-0">
+			<table class="table admin-table table-hover mb-0 admin-products-table">
+				<colgroup>
+					@if ($canBulkDelete)
+						<col class="adm-col-check">
+					@endif
+					<col class="adm-col-id">
+					<col class="adm-col-name">
+					<col class="adm-col-category">
+					<col class="adm-col-price">
+					<col class="adm-col-stock">
+					<col class="adm-col-status">
+					<col class="adm-col-actions">
+				</colgroup>
 				<thead>
 					<tr>
 						@if ($canBulkDelete)<th></th>@endif
-						<th>ID</th>
-						<th>Tên</th>
-						<th>Danh mục</th>
-						<th>Giá</th>
-						<th>Tồn</th>
-						<th>Trạng thái</th>
+						<th class="adm-sort-th">
+							<a class="adm-sort-link" href="{{ $productSortHref('id') }}">
+								<span>ID</span>
+								<i class="fa-solid {{ $productSortIcon('id') }} adm-sort-icon" aria-hidden="true"></i>
+							</a>
+						</th>
+						<th class="adm-sort-th">
+							<a class="adm-sort-link" href="{{ $productSortHref('name') }}">
+								<span>Tên</span>
+								<i class="fa-solid {{ $productSortIcon('name') }} adm-sort-icon" aria-hidden="true"></i>
+							</a>
+						</th>
+						<th class="adm-sort-th">
+							<a class="adm-sort-link" href="{{ $productSortHref('category') }}">
+								<span>Danh mục</span>
+								<i class="fa-solid {{ $productSortIcon('category') }} adm-sort-icon" aria-hidden="true"></i>
+							</a>
+						</th>
+						<th class="adm-sort-th">
+							<a class="adm-sort-link" href="{{ $productSortHref('price') }}">
+								<span>Giá</span>
+								<i class="fa-solid {{ $productSortIcon('price') }} adm-sort-icon" aria-hidden="true"></i>
+							</a>
+						</th>
+						<th class="adm-sort-th">
+							<a class="adm-sort-link" href="{{ $productSortHref('stock') }}">
+								<span>Tồn</span>
+								<i class="fa-solid {{ $productSortIcon('stock') }} adm-sort-icon" aria-hidden="true"></i>
+							</a>
+						</th>
+						<th class="adm-sort-th">
+							<a class="adm-sort-link" href="{{ $productSortHref('status') }}">
+								<span>Trạng thái</span>
+								<i class="fa-solid {{ $productSortIcon('status') }} adm-sort-icon" aria-hidden="true"></i>
+							</a>
+						</th>
 						<th></th>
 					</tr>
 				</thead>
@@ -106,7 +179,7 @@
 									<span>{{ $row->name }}</span>
 								</div>
 							</td>
-							<td>{{ $row->namecatalog }}</td>
+							<td class="adm-col-ellipsis">{{ $row->namecatalog }}</td>
 							<td class="adm-price">
 								@if ((int) $row->discount > 0)
 									<del>{{ number_format((float) $row->price, 0, ',', '.') }} đ</del>

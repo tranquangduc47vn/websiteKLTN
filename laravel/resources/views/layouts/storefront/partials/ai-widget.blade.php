@@ -67,6 +67,6 @@ window.__SUPPORT_CHAT_CONFIG__ = {
 	registerUrl: @json(url('dang-ky'))
 };
 </script>
-<link rel="stylesheet" href="{{ \App\Support\Storefront\Shop::assetUrl('css/ai-chat.css') }}?v=6">
-<script src="{{ \App\Support\Storefront\Shop::assetUrl('js/ai-chat.js') }}?v=12" defer></script>
+<link rel="stylesheet" href="{{ \App\Support\Storefront\Shop::assetUrl('css/ai-chat.css') }}?v=7">
+<script src="{{ \App\Support\Storefront\Shop::assetUrl('js/ai-chat.js') }}?v=13" defer></script>
 @endif

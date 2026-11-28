@@ -39,7 +39,7 @@
 	];
 	$warehouse = [
 		['slug' => 'inventory', 'url' => url('admin/inventory'), 'icon' => 'fa-solid fa-boxes-stacked', 'label' => 'Tồn kho'],
-		['slug' => 'receipts', 'url' => url('admin/receipts'), 'icon' => 'fa-solid fa-dolly', 'label' => 'Phiếu nhập'],
+		['slug' => 'receipts', 'url' => url('admin/receipts'), 'icon' => 'fa-solid fa-dolly', 'label' => 'Nhập Kho'],
 		['slug' => 'inventory-adjust', 'url' => url('admin/inventory/low-stock'), 'icon' => 'fa-solid fa-clipboard-check', 'label' => 'Kiểm kê kho'],
 		['slug' => 'stock-movements', 'url' => url('admin/stock-movements'), 'icon' => 'fa-solid fa-clock-rotate-left', 'label' => 'Lịch sử biến động'],
 		['slug' => 'suppliers', 'url' => url('admin/suppliers'), 'icon' => 'fa-solid fa-truck-field', 'label' => 'Nhà cung cấp'],
@@ -82,7 +82,7 @@
 				<div class="admin-nav-group {{ $whOpen ? 'is-open' : '' }}">
 					<button type="button" class="nav-link admin-nav-group-toggle w-100 border-0 bg-transparent text-start" data-bs-toggle="collapse" data-bs-target="#adminNavWarehouse" aria-expanded="{{ $whOpen ? 'true' : 'false' }}">
 						<i class="fa-solid fa-warehouse admin-nav-icon"></i>
-						<span class="flex-grow-1">Biến thể và tồn kho</span>
+						<span class="flex-grow-1">Kho</span>
 						<i class="fa-solid fa-chevron-down admin-nav-group-chevron"></i>
 					</button>
 					<div class="collapse {{ $whOpen ? 'show' : '' }}" id="adminNavWarehouse">
@@ -130,6 +130,10 @@
 				</a>
 			@endif
 			@if ($can('ai.manage'))
+				<a class="nav-link {{ $current === 'ai-usage' ? 'active' : '' }}" href="{{ url('admin/ai-usage') }}">
+					<i class="fa-solid fa-chart-line admin-nav-icon"></i>
+					<span>AI Usage</span>
+				</a>
 				<a class="nav-link {{ $current === 'ai-models' ? 'active' : '' }}" href="{{ url('admin/ai-models') }}">
 					<i class="fa-solid fa-robot admin-nav-icon"></i>
 					<span>Quản lý AI Model</span>

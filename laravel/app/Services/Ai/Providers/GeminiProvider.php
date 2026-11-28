@@ -5,6 +5,7 @@ namespace App\Services\Ai\Providers;
 use App\Contracts\Ai\AiProviderInterface;
 use App\Support\Ai\AiModelCredentials;
 use App\Support\Ai\AiProviderType;
+use App\Support\Ai\GeminiUsageMetadata;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -114,10 +115,21 @@ class GeminiProvider implements AiProviderInterface
         } catch (\Throwable) {
             Log::warning('ai.gemini.transport', ['provider' => 'gemini']);
 
-            return ['ok' => false, 'content' => '', 'error' => 'timeout'];
+            return [
+                'ok' => false,
+                'content' => '',
+                'error' => 'timeout',
+                'http_status' => 0,
+                'usage' => GeminiUsageMetadata::fromResponse(null),
+            ];
         }
 
-        return $this->mapHttpResponse($response->status(), $response->successful(), $response->json());
+        $json = $response->json();
+        $mapped = $this->mapHttpResponse($response->status(), $response->successful(), $json);
+        $mapped['http_status'] = $response->status();
+        $mapped['usage'] = GeminiUsageMetadata::fromResponse($json);
+
+        return $mapped;
     }
 
     /**

@@ -5,10 +5,13 @@ namespace App\Services;
 use App\Models\Product;
 use App\Models\ProductImage;
 use App\Models\ProductVariant;
+use App\Services\Catalog\ProductSalePriceService;
 use App\Support\Admin\ProductImageStore;
+use App\Support\Catalog\ProductSalePriceStatus;
 use App\Support\HtmlSanitizer;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use RuntimeException;
 
 /**
@@ -19,12 +22,17 @@ class ProductAdminService
 {
     public const PER_PAGE = 10;
 
-    public function __construct(private readonly ProductImageStore $images)
-    {
+    public function __construct(
+        private readonly ProductImageStore $images,
+        private readonly ProductSalePriceService $salePrices,
+    ) {
     }
 
+    /** @var list<string> */
+    public const SORT_COLUMNS = ['id', 'name', 'category', 'price', 'stock', 'status'];
+
     /**
-     * @param  array{name?: string, catalog_id?: int|string, status?: string}  $filters
+     * @param  array{name?: string, catalog_id?: int|string, status?: string, sort?: string, dir?: string}  $filters
      * @return array{total: int, rows: list<object>, offset: int}
      */
     public function list(array $filters, int $offset): array
@@ -50,8 +58,9 @@ class ProductAdminService
         }
 
         $total = (int) (clone $query)->count();
+        [$sortCol, $sortDir] = $this->resolveListSort($filters);
         $rows = $query
-            ->orderByDesc('products.id')
+            ->orderBy($sortCol, $sortDir)
             ->offset($offset)
             ->limit(self::PER_PAGE)
             ->get([
@@ -69,6 +78,35 @@ class ProductAdminService
             ->all();
 
         return ['total' => $total, 'rows' => $rows, 'offset' => $offset];
+    }
+
+    /**
+     * @param  array{sort?: string, dir?: string}  $filters
+     * @return array{0: string|\Illuminate\Contracts\Database\Query\Expression, 1: string}
+     */
+    private function resolveListSort(array $filters): array
+    {
+        $sort = strtolower(trim((string) ($filters['sort'] ?? 'id')));
+        if (! in_array($sort, self::SORT_COLUMNS, true)) {
+            $sort = 'id';
+        }
+        $dir = strtolower(trim((string) ($filters['dir'] ?? '')));
+        if (! in_array($dir, ['asc', 'desc'], true)) {
+            $dir = in_array($sort, ['id', 'price', 'stock'], true) ? 'desc' : 'asc';
+        }
+
+        $stockSum = "(SELECT COALESCE(SUM(stock),0) FROM product_variants WHERE product_id = products.id AND status = 'active')";
+
+        $column = match ($sort) {
+            'name' => 'products.name',
+            'category' => 'categories.name',
+            'price' => DB::raw('(products.list_price - products.discount_amount)'),
+            'stock' => DB::raw($stockSum),
+            'status' => 'products.status',
+            default => 'products.id',
+        };
+
+        return [$column, $dir];
     }
 
     /** @return list<object> Nhóm parent_id = 1, kèm con. */
@@ -157,7 +195,11 @@ class ProductAdminService
      * @param  list<UploadedFile>  $gallery
      * @return array{product: Product, warning: string}
      */
-    public function create(array $input, UploadedFile $image, array $gallery = []): array
+    /**
+     * @param  array<string, mixed>  $input
+     * @param  list<UploadedFile>  $gallery
+     */
+    public function create(array $input, UploadedFile $image, array $gallery = [], int $adminId = 0): array
     {
         $main = $this->images->store($image);
         $stored = [$main];
@@ -178,30 +220,43 @@ class ProductAdminService
             }
         }
 
+        $priceNote = '';
         try {
             $price = (int) $input['price_value'];
             $discount = $this->discountFields($price, $input['discount'] ?? '');
             $colors = $this->normalizeList($input['color'] ?? []);
             $sizes = $this->normalizeList($input['size'] ?? []);
 
-            $product = DB::transaction(function () use ($input, $main, $galleryNames, $price, $discount, $colors, $sizes) {
-                $product = Product::query()->create([
+            $product = DB::transaction(function () use ($input, $main, $galleryNames, $price, $discount, $colors, $sizes, $adminId, &$priceNote) {
+                $createData = [
                     'name' => (string) $input['name'],
                     'content' => HtmlSanitizer::clean((string) ($input['content'] ?? '')),
                     'category_id' => (int) $input['catalog_id'],
-                    'list_price' => $price,
-                    'discount_amount' => $discount['discount'],
+                    'list_price' => 0,
+                    'discount_amount' => 0,
                     'status' => Product::STATUS_ACTIVE,
                     'view_count' => 0,
                     'sold_count' => 0,
                     'rating_total' => 0,
                     'rating_count' => 0,
                     'code' => 'TMP' . bin2hex(random_bytes(6)),
-                ]);
+                ];
+                if (Schema::hasColumn('products', 'sale_price_status')) {
+                    $createData['sale_price_status'] = ProductSalePriceStatus::PENDING_SETUP;
+                }
+                $product = Product::query()->create($createData);
                 $code = 'SP' . str_pad((string) $product->id, 5, '0', STR_PAD_LEFT);
                 $product->update(['code' => $code]);
                 $this->replaceImages((int) $product->id, $main, $galleryNames);
                 $this->syncVariants($product->id, $colors, $sizes, 0);
+
+                $priceResult = $this->salePrices->applyAdminPriceInput(
+                    $product->fresh(),
+                    (float) $price,
+                    (float) $discount['discount'],
+                    $adminId
+                );
+                $priceNote = (string) ($priceResult['message'] ?? '');
 
                 return $product->fresh();
             });
@@ -212,16 +267,15 @@ class ProductAdminService
             throw $e;
         }
 
-        return ['product' => $product, 'warning' => $galleryWarning];
+        return ['product' => $product, 'warning' => $galleryWarning . $priceNote];
     }
 
     /**
      * @param  array<string, mixed>  $input
      * @param  list<UploadedFile>  $gallery
      */
-    public function update(Product $product, array $input, ?UploadedFile $image, array $gallery = []): string
+    public function update(Product $product, array $input, ?UploadedFile $image, array $gallery = [], int $adminId = 0): string
     {
-        $oldPrice = (float) $product->price;
         $price = (int) $input['price_value'];
         $discount = $this->discountFields($price, $input['discount'] ?? '');
         $colors = $this->normalizeList($input['color'] ?? []);
@@ -274,20 +328,26 @@ class ProductAdminService
         $data = [
             'name' => (string) $input['name'],
             'category_id' => (int) $input['catalog_id'],
-            'list_price' => $price,
-            'discount_amount' => $discount['discount'],
             'content' => HtmlSanitizer::clean((string) ($input['content'] ?? '')),
             'status' => in_array((string) ($input['status'] ?? '1'), ['0', 'inactive'], true)
                 ? Product::STATUS_INACTIVE
                 : Product::STATUS_ACTIVE,
         ];
 
+        $priceNote = '';
         try {
-            DB::transaction(function () use ($product, $data, $colors, $sizes, $main, $list, $input) {
+            DB::transaction(function () use ($product, $data, $colors, $sizes, $main, $list, $input, $price, $discount, $adminId, &$priceNote) {
                 $product->update($data);
                 $this->replaceImages((int) $product->id, $main, $list);
                 $this->syncVariants($product->id, $colors, $sizes, 0);
                 $this->saveVariantEdits($product->id, $input['variant'] ?? []);
+                $priceResult = $this->salePrices->applyAdminPriceInput(
+                    $product->fresh(),
+                    (float) $price,
+                    (float) $discount['discount'],
+                    $adminId
+                );
+                $priceNote = (string) ($priceResult['message'] ?? '');
             });
         } catch (\Throwable $e) {
             foreach ($newFiles as $name) {
@@ -307,7 +367,7 @@ class ProductAdminService
             $this->images->delete($filename);
         }
 
-        return $galleryWarning;
+        return $galleryWarning . $priceNote;
     }
 
     /** @param  list<int|string>  $ids */

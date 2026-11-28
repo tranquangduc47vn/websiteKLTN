@@ -1,0 +1,38 @@
+.adm-ai-model-form.admin-card {
+	overflow: visible;
+}
+
+.adm-ai-model-list-wrap {
+	max-height: 22rem;
+	overflow-y: auto;
+	overflow-x: hidden;
+	border-radius: 0.5rem;
+	position: relative;
+	z-index: 1;
+}
+
+.adm-ai-model-pick {
+	cursor: pointer;
+}
+
+.adm-ai-model-pick .font-monospace {
+	font-size: 0.8125rem;
+}
+
+.adm-ai-form-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem;
+	margin-top: 1.25rem;
+	padding-top: 1rem;
+	border-top: 1px solid var(--admin-border, #e2e8f0);
+	position: relative;
+	z-index: 2;
+	background: var(--admin-surface, #fff);
+}
+
+.adm-ai-discover-status {
+	position: relative;
+	z-index: 1;
+}

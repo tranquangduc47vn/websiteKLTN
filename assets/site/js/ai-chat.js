@@ -538,8 +538,8 @@
 			} else if (chatStatus === 'staff_joined') {
 				statusTarget.textContent = (staffName || 'Nhân viên') + ' đang hỗ trợ';
 			} else if (chatStatus === 'closed') {
-				statusTarget.textContent = 'Cuộc trò chuyện đã kết thúc';
-				setConversationClosed(true);
+				statusTarget.textContent = 'Phiên trước đã kết thúc — bạn vẫn có thể nhắn tiếp';
+				setConversationClosed(false);
 			} else {
 				setConversationClosed(false);
 				statusTarget.textContent = 'Trợ lý AI đang trực tuyến';
@@ -660,12 +660,14 @@
 			widget.classList.remove('is-conversation-closed');
 		}
 		if (input) {
-			input.disabled = !!closed;
+			input.disabled = false;
+			input.removeAttribute('disabled');
 		}
 		if (form) {
 			var sendBtn = form.querySelector('.support-chat-panel__send');
 			if (sendBtn) {
-				sendBtn.disabled = !!closed;
+				sendBtn.disabled = false;
+				sendBtn.removeAttribute('disabled');
 			}
 		}
 	}
@@ -711,7 +713,6 @@
 		}
 		if (data.idle.state === 'closed' || data.status === 'closed') {
 			updateStatus('closed');
-			setConversationClosed(true);
 			hideIdleBanner();
 			return;
 		}
@@ -762,7 +763,6 @@
 				}
 				if (data.status === 'closed') {
 					updateStatus('closed');
-					setConversationClosed(true);
 					hideIdleBanner();
 					return pollOnce();
 				}
@@ -871,11 +871,11 @@
 		if (!ensureLoggedIn()) {
 			return;
 		}
-		if (chatStatus === 'closed') {
+		var reopenAfterClose = chatStatus === 'closed';
+		if (reopenAfterClose) {
 			resetConversationStorage();
 			setConversationClosed(false);
 			hideIdleBanner();
-			welcomeShown = false;
 		}
 
 		hideTyping();
@@ -890,7 +890,7 @@
 			showTyping(typingLabel);
 		}
 
-		var body = 'message=' + encodeURIComponent(text) + '&conversation_id=' + encodeURIComponent(conversationId || 0);
+		var body = 'message=' + encodeURIComponent(text) + '&conversation_id=' + encodeURIComponent(reopenAfterClose ? 0 : (conversationId || 0));
 		if (window.CI_CSRF) {
 			body += '&' + encodeURIComponent(window.CI_CSRF.name) + '=' + encodeURIComponent(window.CI_CSRF.hash);
 		}
@@ -922,11 +922,11 @@
 					}
 					if (data && data.conversation_closed) {
 						resetConversationStorage();
-						setConversationClosed(true);
+						sending = false;
 						updateStatus('closed');
 						appendMessage({
 							sender_type: 'system',
-							content: data.message || 'Cuộc trò chuyện đã kết thúc. Gửi lại để bắt đầu cuộc trò chuyện mới.',
+							content: 'Phiên trước đã kết thúc. Vui lòng gửi lại tin nhắn để bắt đầu cuộc trò chuyện mới.',
 							created: Math.floor(Date.now() / 1000),
 						});
 						return;

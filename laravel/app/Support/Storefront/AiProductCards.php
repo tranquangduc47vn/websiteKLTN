@@ -28,7 +28,7 @@ final class AiProductCards
         $limit = max(1, min(6, $limit));
         $keyword = self::extractKeyword($message);
 
-        $query = Product::query()->active()->with([
+        $query = Product::query()->active()->sellable()->with([
             'images' => function ($q): void {
                 $q->whereNull('variant_id')->orderByDesc('is_primary')->orderBy('sort_order');
             },

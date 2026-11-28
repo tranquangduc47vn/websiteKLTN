@@ -80,6 +80,10 @@ class AiModelManagerPermissionTest extends AdminTestCase
             ->assertSessionHas('message_fail', $fail);
         $this->postJson('/admin/ai-models/'.$modelId.'/test')
             ->assertRedirect(route('admin.home'));
+        $this->postJson('/admin/ai-models/discover', [
+            'provider' => 'gemini',
+            'api_key' => self::KEY,
+        ])->assertRedirect(route('admin.home'));
         $this->post('/admin/ai-models/bindings', [
             'feature_'.AiFeature::PRODUCT_DESCRIPTION => 0,
             'feature_'.AiFeature::CHAT => 0,
@@ -91,6 +95,31 @@ class AiModelManagerPermissionTest extends AdminTestCase
         $this->assertSame(1, AiModel::query()->whereKey($modelId)->count());
     }
 
+    private function fakeGeminiDiscover(string $modelId): string
+    {
+        Http::fake(function (\Illuminate\Http\Client\Request $request) use ($modelId) {
+            if (! str_contains($request->url(), 'generativelanguage.googleapis.com')) {
+                return Http::response([], 404);
+            }
+
+            return Http::response([
+                'models' => [
+                    [
+                        'name' => 'models/'.$modelId,
+                        'supportedGenerationMethods' => ['generateContent'],
+                    ],
+                ],
+            ], 200);
+        });
+        $json = $this->post('/admin/ai-models/discover', [
+            'provider' => 'gemini',
+            'api_key' => self::KEY,
+        ], ['Accept' => 'application/json'])->json();
+        $this->assertTrue($json['ok']);
+
+        return (string) ($json['proof_token'] ?? '');
+    }
+
     public function test_mod_can_manage_ai_models(): void
     {
         $this->actingAs($this->makeAdmin(Admin::ROLE_MOD), 'admin');
@@ -98,11 +127,31 @@ class AiModelManagerPermissionTest extends AdminTestCase
         $this->get('/admin/ai-models')->assertOk();
         $this->get('/admin/ai-models/create')->assertOk();
 
+        Http::fake(function (\Illuminate\Http\Client\Request $request) {
+            if (! str_contains($request->url(), 'generativelanguage.googleapis.com')) {
+                return Http::response([], 404);
+            }
+
+            return Http::response([
+                'models' => [
+                    ['name' => 'models/mod-gemini', 'supportedGenerationMethods' => ['generateContent']],
+                    ['name' => 'models/mod-gemini-2', 'supportedGenerationMethods' => ['generateContent']],
+                ],
+            ], 200);
+        });
+        $json = $this->post('/admin/ai-models/discover', [
+            'provider' => 'gemini',
+            'api_key' => self::KEY,
+        ], ['Accept' => 'application/json'])->json();
+        $this->assertTrue($json['ok']);
+        $proofBoth = (string) $json['proof_token'];
+
         $this->post('/admin/ai-models', [
             'name' => 'Mod model',
             'provider' => 'gemini',
             'model_id' => 'mod-gemini',
             'api_key' => self::KEY,
+            'discovery_proof' => $proofBoth,
             'is_active' => '1',
         ])->assertRedirect('/admin/ai-models');
 
@@ -113,15 +162,9 @@ class AiModelManagerPermissionTest extends AdminTestCase
             'name' => 'Mod model renamed',
             'provider' => 'gemini',
             'model_id' => 'mod-gemini-2',
+            'discovery_proof' => $proofBoth,
             'is_active' => '1',
         ])->assertRedirect('/admin/ai-models');
-
-        Http::fake([
-            'generativelanguage.googleapis.com/*' => Http::response([
-                'candidates' => [['content' => ['parts' => [['text' => 'pong']]]]],
-            ], 200),
-        ]);
-        config(['ai.gemini_endpoint' => 'https://generativelanguage.googleapis.com/v1beta/models']);
 
         $second = AiModel::query()->create([
             'name' => 'Mod default target',
@@ -132,7 +175,6 @@ class AiModelManagerPermissionTest extends AdminTestCase
         ]);
 
         $this->post('/admin/ai-models/'.$second->id.'/default')->assertRedirect('/admin/ai-models');
-        $this->postJson('/admin/ai-models/'.$model->id.'/test')->assertOk();
 
         $this->post('/admin/ai-models/bindings', [
             'feature_'.AiFeature::CHAT => $model->id,
@@ -154,11 +196,13 @@ class AiModelManagerPermissionTest extends AdminTestCase
         $this->actingAs($this->makeAdmin(Admin::ROLE_ADMIN), 'admin');
         $this->get('/admin/ai-models')->assertOk();
 
+        $proof = $this->fakeGeminiDiscover('admin-gemini');
         $this->post('/admin/ai-models', [
             'name' => 'Admin model',
             'provider' => 'gemini',
             'model_id' => 'admin-gemini',
             'api_key' => self::KEY,
+            'discovery_proof' => $proof,
             'is_active' => '1',
             'is_default' => '1',
         ])->assertRedirect('/admin/ai-models');

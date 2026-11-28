@@ -205,12 +205,17 @@ class AdminDashboardService
             [
                 'key' => 'inventory_value', 'label' => 'Giá trị tồn kho', 'value' => $this->inventoryValue(),
                 'delta' => 0, 'format' => 'money', 'tone' => 'default', 'hint' => 'Tồn hiện tại',
-                'caption' => 'Tồn × giá vốn biến thể hiện tại', 'static_delta' => true,
+                'caption' => Schema::hasTable('inventory_cost_layers')
+                    ? 'Tổng qty_remaining × unit_cost (lớp FIFO)'
+                    : 'Tồn × giá vốn biến thể hiện tại',
+                'static_delta' => true,
             ],
             [
                 'key' => 'cogs', 'label' => 'Giá vốn đã bán (COGS)', 'value' => $cogs,
                 'delta' => $this->pctChange($cogs, $cogsPrev), 'format' => 'money', 'tone' => 'default',
-                'hint' => $hint, 'caption' => 'SL × giá vốn trên đơn hoàn thành', 'static_delta' => false,
+                'hint' => $hint,
+                'caption' => 'Đơn hoàn thành: fifo_cost_total (FIFO) hoặc SL×cost_price (legacy)',
+                'static_delta' => false,
             ],
             [
                 'key' => 'gross_profit', 'label' => 'Lợi nhuận gộp', 'value' => $revenue - $cogs,
@@ -499,10 +504,14 @@ class AdminDashboardService
             return 0;
         }
 
+        $fifoExpr = Schema::hasColumn('order_items', 'fifo_cost_total')
+            ? "CASE WHEN o.cost_method = 'fifo' AND o.fifo_cost_total IS NOT NULL THEN o.fifo_cost_total ELSE o.qty * COALESCE(o.cost_price, 0) END"
+            : 'o.qty * COALESCE(o.cost_price, 0)';
+
         $row = DB::selectOne(
-            'SELECT COALESCE(SUM(o.qty * COALESCE(o.cost_price, 0)), 0) AS total
+            "SELECT COALESCE(SUM({$fifoExpr}), 0) AS total
              FROM order_items o INNER JOIN orders t ON t.id = o.order_id
-             WHERE t.status = \'completed\' AND t.created_at >= ? AND t.created_at <= ?',
+             WHERE t.status = 'completed' AND t.created_at >= ? AND t.created_at <= ?",
             [$this->sqlTime($start), $this->sqlTime($end)]
         );
 
@@ -514,6 +523,15 @@ class AdminDashboardService
         if (! Schema::hasTable('product_variants')) {
             return 0;
         }
+        if (Schema::hasTable('inventory_cost_layers')) {
+            $row = DB::selectOne(
+                'SELECT COALESCE(SUM(qty_remaining * unit_cost), 0) AS total
+                 FROM inventory_cost_layers WHERE qty_remaining > 0'
+            );
+
+            return (float) ($row->total ?? 0);
+        }
+
         $where = "WHERE status = 'active'";
         $row = DB::selectOne("SELECT COALESCE(SUM(stock * cost_price), 0) AS total FROM product_variants {$where}");
 

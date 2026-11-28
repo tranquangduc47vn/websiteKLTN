@@ -6,8 +6,12 @@
 	$action = $isEdit ? url('admin/products/edit/'.$product->id) : url('admin/products/add');
 	$selectedColors = old('color', $product ? $product->colorList() : []);
 	$selectedSizes = old('size', $product ? $product->sizeList() : []);
-	$listPrice = $product ? (float) $product->list_price : 0;
-	$discountValue = old('discount', ($product && $listPrice > 0) ? (int) round(((float) $product->discount_amount / $listPrice) * 100) : '');
+	$listPrice = $product ? $product->adminDisplayListPrice() : 0;
+	$displayDisc = $product ? $product->adminDisplayDiscountAmount() : 0;
+	$discountValue = old('discount', ($product && $listPrice > 0) ? (int) round(($displayDisc / $listPrice) * 100) : '');
+	$saleStatus = $product && \Illuminate\Support\Facades\Schema::hasColumn('products', 'sale_price_status')
+		? (string) ($product->sale_price_status ?? '')
+		: '';
 	$gallery = $product ? $product->imageList() : [];
 @endphp
 <nav aria-label="breadcrumb" class="admin-breadcrumb">
@@ -65,6 +69,19 @@
 					<input type="text" name="discount" id="discount" class="form-control" value="{{ $discountValue }}">
 					<input type="hidden" name="discount_type" value="percent">
 				</div>
+				@if ($isEdit && $saleStatus !== '')
+					<div class="col-12 mb-2">
+						<span class="badge bg-secondary">Giá bán: {{ \App\Support\Catalog\ProductSalePriceStatus::label($saleStatus) }}</span>
+						@if ($saleStatus === \App\Support\Catalog\ProductSalePriceStatus::APPROVED && (float) $product->list_price > 0)
+							<span class="small text-muted ms-2">Đang bán: {{ number_format($product->finalPrice(), 0, ',', '.') }} đ</span>
+						@endif
+						@if ($saleStatus === \App\Support\Catalog\ProductSalePriceStatus::PENDING_APPROVAL)
+							@if ((float) $product->finalPrice() > 0)
+								<span class="small text-muted ms-2">Giá đang bán vẫn là {{ number_format($product->finalPrice(), 0, ',', '.') }} đ</span>
+							@endif
+						@endif
+					</div>
+				@endif
 				@if ($isEdit)
 					<div class="col-md-4 mb-3">
 						<label for="product_status" class="form-label">Trạng thái bán</label>
@@ -201,6 +218,18 @@
 					</tbody>
 				</table>
 			</div>
+		</div>
+	@endif
+	@if ($isEdit && $saleStatus === \App\Support\Catalog\ProductSalePriceStatus::PENDING_APPROVAL)
+		<div class="d-flex flex-wrap gap-2 mb-3">
+			<form method="post" action="{{ url('admin/products/approve-price/'.$product->id) }}" class="d-inline">
+				@csrf
+				<button type="submit" class="btn btn-success">Duyệt giá đề xuất</button>
+			</form>
+			<form method="post" action="{{ url('admin/products/reject-price/'.$product->id) }}" class="d-inline" onsubmit="return confirm('Từ chối đề xuất giá?');">
+				@csrf
+				<button type="submit" class="btn btn-outline-danger">Từ chối đề xuất</button>
+			</form>
 		</div>
 	@endif
 	<div class="d-flex flex-wrap gap-2 mb-4">

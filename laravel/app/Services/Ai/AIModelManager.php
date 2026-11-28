@@ -135,6 +135,32 @@ class AIModelManager
         return $out;
     }
 
+    public function resolveConfigurationId(string $feature, AiModelCredentials $credentials): ?int
+    {
+        if (! $this->tablesReady()) {
+            return null;
+        }
+
+        $bindingId = AiFeatureBinding::query()->where('feature', $feature)->value('ai_model_id');
+        if ($bindingId) {
+            $bound = AiModel::query()->whereKey($bindingId)->where('is_active', true)->first();
+            if ($bound
+                && (string) $bound->provider === $credentials->provider
+                && (string) $bound->model_id === $credentials->modelId) {
+                return (int) $bound->id;
+            }
+        }
+
+        $match = AiModel::query()
+            ->where('provider', $credentials->provider)
+            ->where('model_id', $credentials->modelId)
+            ->where('is_active', true)
+            ->orderByDesc('is_default')
+            ->value('id');
+
+        return $match ? (int) $match : null;
+    }
+
     public function storeApiKeyOnModel(AiModel $model, ?string $newKey): void
     {
         $key = trim((string) $newKey);

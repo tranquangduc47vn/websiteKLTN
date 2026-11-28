@@ -12,6 +12,32 @@
 	margin-bottom: 0.3rem;
 }
 
+@media (min-width: 992px) {
+	.admin-app .adm-filter--even {
+		--bs-gutter-x: 0.75rem;
+	}
+
+	.admin-app .adm-filter--even > [class*="col-"] {
+		flex: 1 1 0;
+		min-width: 0;
+		max-width: 100%;
+	}
+
+	.admin-app .adm-filter--even .form-control,
+	.admin-app .adm-filter--even .form-select {
+		width: 100%;
+	}
+
+	.admin-app .adm-filter--even .adm-filter-actions-spacer {
+		visibility: hidden;
+		user-select: none;
+	}
+
+	.admin-app .adm-filter--even .adm-filter-actions .btn {
+		min-height: calc(1.5em + 0.75rem + 2px);
+	}
+}
+
 .admin-app .adm-filter .form-control,
 .admin-app .adm-filter .form-select,
 .admin-app .adm-form .form-control,

@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use App\Support\Catalog\ProductSalePriceStatus;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
@@ -18,6 +20,11 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $list_price
  * @property string $discount_amount
  * @property string $status
+ * @property string $sale_price_status
+ * @property \Illuminate\Support\Carbon|null $sale_price_approved_at
+ * @property int|null $sale_price_approved_by
+ * @property string|null $pending_list_price
+ * @property string|null $pending_discount_amount
  * @property int $view_count
  * @property int $sold_count
  * @property int $rating_total
@@ -40,6 +47,11 @@ class Product extends BaseModel
         'list_price',
         'discount_amount',
         'status',
+        'sale_price_status',
+        'sale_price_approved_at',
+        'sale_price_approved_by',
+        'pending_list_price',
+        'pending_discount_amount',
         'view_count',
         'sold_count',
         'rating_total',
@@ -52,6 +64,9 @@ class Product extends BaseModel
     public const STATUS_ACTIVE = 'active';
 
     public const STATUS_INACTIVE = 'inactive';
+
+    /** Giá bán đã duyệt — đủ một phần điều kiện bán (Phase 4 sẽ gate storefront). */
+    public const SALE_PRICE_APPROVED = ProductSalePriceStatus::APPROVED;
 
     public const PRICE_FILTERS = [
         'duoi-200k' => [0, 200000],
@@ -71,7 +86,73 @@ class Product extends BaseModel
             'sold_count' => 'int',
             'rating_total' => 'int',
             'rating_count' => 'int',
+            'sale_price_approved_at' => 'datetime',
+            'sale_price_approved_by' => 'int',
+            'pending_list_price' => 'decimal:2',
+            'pending_discount_amount' => 'decimal:2',
         ];
+    }
+
+    public function salePriceApproved(): bool
+    {
+        return (string) ($this->attributes['sale_price_status'] ?? '') === ProductSalePriceStatus::APPROVED;
+    }
+
+    public function hasValidApprovedSalePrice(): bool
+    {
+        return $this->salePriceApproved() && $this->finalPrice() > 0;
+    }
+
+    /** Có được phép bán trên storefront (status + giá đã duyệt). */
+    public function isSellable(): bool
+    {
+        if ((string) ($this->attributes['status'] ?? '') !== self::STATUS_ACTIVE) {
+            return false;
+        }
+
+        if (! Schema::hasColumn($this->table, 'sale_price_status')) {
+            return $this->finalPrice() > 0;
+        }
+
+        return $this->hasValidApprovedSalePrice();
+    }
+
+    /**
+     * Giá hiển thị trên form admin (ưu tiên đề xuất chờ duyệt).
+     */
+    public function adminDisplayListPrice(): float
+    {
+        if ($this->pending_list_price !== null) {
+            return (float) $this->pending_list_price;
+        }
+
+        return (float) $this->list_price;
+    }
+
+    public function adminDisplayDiscountAmount(): float
+    {
+        if ($this->pending_discount_amount !== null) {
+            return (float) $this->pending_discount_amount;
+        }
+
+        return (float) $this->discount_amount;
+    }
+
+    /**
+     * Đủ điều kiện hiển thị / bán trên storefront (Phase 4 wired vào query).
+     */
+    public function scopeSellable(Builder $query): Builder
+    {
+        $table = $query->getModel()->getTable();
+        $query->where($table . '.status', self::STATUS_ACTIVE);
+
+        if (! Schema::hasColumn($table, 'sale_price_status')) {
+            return $query->whereRaw('(' . $table . '.list_price - ' . $table . '.discount_amount) > 0');
+        }
+
+        return $query
+            ->where($table . '.sale_price_status', ProductSalePriceStatus::APPROVED)
+            ->whereRaw('(' . $table . '.list_price - ' . $table . '.discount_amount) > 0');
     }
 
     public function catalog(): BelongsTo

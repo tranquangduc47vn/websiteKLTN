@@ -15,7 +15,7 @@
 <div class="admin-page-header d-flex flex-wrap align-items-center justify-content-between gap-2">
 	<div>
 		<h1 class="admin-page-title">Quản lý AI Model</h1>
-		<p class="admin-page-subtitle">Cấu hình Provider, Model ID, API Key và gán model theo tính năng.</p>
+		<p class="admin-page-subtitle">Chỉ Google Gemini — cấu hình Model ID, API Key và gán model theo tính năng.</p>
 	</div>
 	<div class="d-flex flex-wrap gap-2">
 		<button type="button" class="btn btn-outline-secondary btn-sm adm-ai-guide-open" data-bs-toggle="offcanvas" data-bs-target="#admAiModelSetupGuide" aria-controls="admAiModelSetupGuide">

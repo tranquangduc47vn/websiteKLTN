@@ -6,8 +6,13 @@ use App\Http\Controllers\Controller;
 use App\Models\AiModel;
 use App\Services\Ai\AIModelManager;
 use App\Services\Ai\AiCompletionService;
+use App\Services\Ai\AiModelDiscoveryGate;
+use App\Services\Ai\AiModelDiscoveryProofService;
+use App\Services\Ai\AiProviderDiscoveryService;
+use App\Services\Ai\GeminiOnlyConfigurator;
 use App\Support\Ai\AiFeature;
 use App\Support\Ai\AiProviderType;
+use App\Support\Ai\AiUsageDashboardCache;
 use App\Support\Storefront\Csrf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -21,6 +26,10 @@ class AiModelController extends Controller
     public function __construct(
         private readonly AIModelManager $models,
         private readonly AiCompletionService $completion,
+        private readonly AiProviderDiscoveryService $discovery,
+        private readonly AiModelDiscoveryGate $discoveryGate,
+        private readonly AiModelDiscoveryProofService $discoveryProof,
+        private readonly GeminiOnlyConfigurator $geminiOnly,
     ) {}
 
     public function index(): View|RedirectResponse
@@ -30,12 +39,15 @@ class AiModelController extends Controller
         }
 
         $this->models->importLegacyGeminiFromEnvIfNeeded();
+        $this->geminiOnly->reconcile();
 
         return view('admin.ai.models.index', [
-            'models' => AiModel::query()->orderByDesc('is_default')->orderBy('name')->get(),
+            'models' => $this->geminiOnly->managerModelsQuery()->get(),
             'bindings' => $this->models->featureBindings(),
             'features' => AiFeature::all(),
-            'providers' => AiProviderType::allowed(),
+            'providers' => AiProviderType::allowedForManager(),
+            'geminiOnlyActive' => count(AiProviderType::allowedForManager()) === 1
+                && AiProviderType::allowedForManager()[0] === AiProviderType::GEMINI,
         ]);
     }
 
@@ -47,7 +59,7 @@ class AiModelController extends Controller
 
         return view('admin.ai.models.form', [
             'model' => null,
-            'providers' => AiProviderType::allowed(),
+            'providers' => AiProviderType::allowedForManager(),
         ]);
     }
 
@@ -59,7 +71,13 @@ class AiModelController extends Controller
 
         $data = $this->validated($request, true);
         if ($data['name'] === '' || $data['model_id'] === '') {
-            return back()->with('message_fail', 'Vui lòng nhập tên và Model ID.')->withInput();
+            return back()->with('message_fail', 'Vui lòng nhập tên và chọn model.')->withInput();
+        }
+        if ($data['api_key'] === null || $data['api_key'] === '') {
+            return back()->with('message_fail', 'Vui lòng nhập API Key.')->withInput();
+        }
+        if (! $this->discoveryAllows($request, $data['provider'], $data['api_key'], $data['model_id'])) {
+            return back()->with('message_fail', 'Vui lòng kiểm tra API Key và chọn model từ danh sách nhà cung cấp trước khi lưu.')->withInput();
         }
         $model = new AiModel;
         $model->name = $data['name'];
@@ -77,6 +95,8 @@ class AiModelController extends Controller
             $this->models->setDefault((int) $model->id);
         }
 
+        AiUsageDashboardCache::forgetDistinctModelIds();
+
         return redirect('/admin/ai-models')->with('message_success', 'Đã thêm cấu hình model.');
     }
 
@@ -90,10 +110,13 @@ class AiModelController extends Controller
         if (! $model) {
             return redirect('/admin/ai-models')->with('message_fail', 'Không tìm thấy model.');
         }
+        if (! $this->geminiOnly->isManagerProvider((string) $model->provider)) {
+            return redirect('/admin/ai-models')->with('message_fail', 'Cấu hình provider này không còn trong AI Model Manager (chỉ Google Gemini).');
+        }
 
         return view('admin.ai.models.form', [
             'model' => $model,
-            'providers' => AiProviderType::allowed(),
+            'providers' => AiProviderType::allowedForManager(),
         ]);
     }
 
@@ -109,6 +132,9 @@ class AiModelController extends Controller
         }
 
         $data = $this->validated($request, false);
+        if ($this->modelConfigChanged($model, $data) && ! $this->discoveryAllowsForUpdate($request, $model, $data)) {
+            return back()->with('message_fail', 'Vui lòng kiểm tra API Key và chọn model từ danh sách nhà cung cấp trước khi lưu.')->withInput();
+        }
         $model->name = $data['name'];
         $model->provider = $data['provider'];
         $model->model_id = $data['model_id'];
@@ -120,6 +146,8 @@ class AiModelController extends Controller
         if ($request->boolean('is_default')) {
             $this->models->setDefault((int) $model->id);
         }
+
+        AiUsageDashboardCache::forgetDistinctModelIds();
 
         return redirect('/admin/ai-models')->with('message_success', 'Đã cập nhật model.');
     }
@@ -139,6 +167,8 @@ class AiModelController extends Controller
         }
         $model->delete();
 
+        AiUsageDashboardCache::forgetDistinctModelIds();
+
         return redirect('/admin/ai-models')->with('message_success', 'Đã xóa cấu hình model.');
     }
 
@@ -154,7 +184,57 @@ class AiModelController extends Controller
         }
         $this->models->setDefault((int) $model->id);
 
+        AiUsageDashboardCache::forgetDistinctModelIds();
+
         return redirect('/admin/ai-models')->with('message_success', 'Đã đặt model mặc định.');
+    }
+
+    public function discoverModels(Request $request): JsonResponse
+    {
+        if ($json = $this->jsonIfTablesMissing()) {
+            return $json;
+        }
+
+        $provider = strtolower(trim((string) $request->input('provider', '')));
+        if (! in_array($provider, AiProviderType::allowedForManager(), true)) {
+            return response()->json(array_merge([
+                'ok' => false,
+                'error_code' => 'UNKNOWN_ERROR',
+                'message' => 'Provider không hợp lệ.',
+            ], Csrf::jsonMeta()), 422);
+        }
+
+        $apiKey = trim((string) $request->input('api_key', ''));
+        if ($apiKey === '') {
+            return response()->json(array_merge([
+                'ok' => false,
+                'error_code' => 'INVALID_API_KEY',
+                'message' => 'Vui lòng nhập API Key.',
+            ], Csrf::jsonMeta()), 422);
+        }
+
+        $timeout = max(5, (int) config('ai.discovery_timeout', 25));
+        $result = $this->discovery->discover($provider, $apiKey, $timeout);
+        $proofToken = '';
+        if ($result['ok']) {
+            $ids = array_column($result['models'], 'id');
+            $fp = AiProviderDiscoveryService::keyFingerprint($provider, $apiKey);
+            $this->discoveryGate->remember($provider, $fp, $ids);
+            $proofToken = $this->discoveryProof->issue($provider, $fp, $ids);
+        }
+
+        $status = $result['ok'] ? 200 : 422;
+
+        return response()->json(array_merge([
+            'ok' => $result['ok'],
+            'error_code' => $result['error_code'],
+            'message' => $result['message'],
+            'provider' => $result['provider'],
+            'models' => $result['models'],
+            'model_count' => count($result['models']),
+            'checked_at' => $result['checked_at'],
+            'proof_token' => $proofToken,
+        ], Csrf::jsonMeta()), $status);
     }
 
     public function testConnection(int $id): JsonResponse
@@ -184,9 +264,18 @@ class AiModelController extends Controller
 
         $bindings = [];
         foreach (AiFeature::all() as $feature) {
-            $bindings[$feature] = (int) $request->input('feature_' . $feature, 0);
+            $modelId = (int) $request->input('feature_' . $feature, 0);
+            if ($modelId > 0) {
+                $bound = AiModel::query()->find($modelId);
+                if (! $bound || ! $bound->is_active || ! $this->geminiOnly->isManagerProvider((string) $bound->provider)) {
+                    return redirect('/admin/ai-models')->with('message_fail', 'Gán model không hợp lệ hoặc không thuộc Google Gemini.');
+                }
+            }
+            $bindings[$feature] = $modelId;
         }
         $this->models->saveFeatureBindings($bindings);
+
+        AiUsageDashboardCache::forgetDistinctModelIds();
 
         return redirect('/admin/ai-models')->with('message_success', 'Đã lưu gán model theo tính năng.');
     }
@@ -219,7 +308,7 @@ class AiModelController extends Controller
     private function validated(Request $request, bool $requireKey): array
     {
         $provider = strtolower(trim((string) $request->input('provider', '')));
-        if (! in_array($provider, AiProviderType::allowed(), true)) {
+        if (! in_array($provider, AiProviderType::allowedForManager(), true)) {
             abort(422, 'Provider không hợp lệ.');
         }
 
@@ -233,5 +322,41 @@ class AiModelController extends Controller
             'is_active' => $request->boolean('is_active'),
             'notes' => mb_substr(trim((string) $request->input('notes', '')), 0, 2000) ?: null,
         ];
+    }
+
+    private function discoveryAllows(Request $request, string $provider, string $apiKey, string $modelId): bool
+    {
+        $fp = AiProviderDiscoveryService::keyFingerprint($provider, $apiKey);
+        $proof = (string) $request->input('discovery_proof', '');
+
+        return $this->discoveryProof->verify($proof, $provider, $fp, $modelId)
+            || $this->discoveryGate->allows($provider, $fp, trim($modelId));
+    }
+
+    /**
+     * @param  array{name: string, provider: string, model_id: string, api_key: ?string, is_active: bool, notes: ?string}  $data
+     */
+    private function modelConfigChanged(AiModel $existing, array $data): bool
+    {
+        if ($existing->provider !== $data['provider']) {
+            return true;
+        }
+        if ($existing->model_id !== $data['model_id']) {
+            return true;
+        }
+
+        return $data['api_key'] !== null && $data['api_key'] !== '';
+    }
+
+    /**
+     * @param  array{name: string, provider: string, model_id: string, api_key: ?string, is_active: bool, notes: ?string}  $data
+     */
+    private function discoveryAllowsForUpdate(Request $request, AiModel $existing, array $data): bool
+    {
+        $plain = $data['api_key'] !== null && $data['api_key'] !== ''
+            ? $data['api_key']
+            : $existing->decryptedApiKey();
+
+        return $this->discoveryAllows($request, $data['provider'], $plain, $data['model_id']);
     }
 }

@@ -8,7 +8,9 @@ use App\Http\Requests\Admin\StoreProductRequest;
 use App\Http\Requests\Admin\UpdateProductRequest;
 use App\Models\Product;
 use App\Services\Ai\ProductDescriptionService;
+use App\Services\Catalog\ProductSalePriceService;
 use App\Services\ProductAdminService;
+use App\Support\Catalog\ProductSalePriceStatus;
 use App\Support\Admin\AdminPermission;
 use App\Support\Storefront\Csrf;
 use Illuminate\Http\JsonResponse;
@@ -27,6 +29,7 @@ class ProductController extends Controller
     public function __construct(
         private readonly ProductAdminService $products,
         private readonly ProductDescriptionService $productDescriptions,
+        private readonly ProductSalePriceService $salePrices,
     ) {}
 
     public function generateDescription(GenerateProductDescriptionRequest $request): JsonResponse
@@ -77,6 +80,8 @@ class ProductController extends Controller
             'edit' => $this->editFlow($request, (int) ($parts[1] ?? 0)),
             'del' => $this->destroy($request),
             'bulk_del' => $this->bulkDestroy($request),
+            'approve-price' => $this->approvePrice($request, (int) ($parts[1] ?? 0)),
+            'reject-price' => $this->rejectPrice($request, (int) ($parts[1] ?? 0)),
             default => abort(404),
         };
     }
@@ -100,7 +105,8 @@ class ProductController extends Controller
             $created = $this->products->create(
                 $request->validated(),
                 $request->file('image'),
-                is_array($gallery) ? $gallery : []
+                is_array($gallery) ? $gallery : [],
+                (int) Auth::guard('admin')->id()
             );
         } catch (RuntimeException $e) {
             return redirect()->to(url('admin/products/add'))
@@ -147,7 +153,8 @@ class ProductController extends Controller
                 $product,
                 $request->validated(),
                 $request->file('image'),
-                is_array($gallery) ? $gallery : []
+                is_array($gallery) ? $gallery : [],
+                (int) Auth::guard('admin')->id()
             );
         } catch (RuntimeException $e) {
             return redirect()->to(url('admin/products/edit/' . $product->id))
@@ -229,16 +236,62 @@ class ProductController extends Controller
             ->with('message_fail', 'Không xóa được sản phẩm đã chọn. Vui lòng thử lại.');
     }
 
+    public function approvePrice(Request $request, int $id): RedirectResponse
+    {
+        if (! $request->isMethod('post')) {
+            abort(404);
+        }
+        if (! AdminPermission::isStaff(Auth::guard('admin')->user())) {
+            return redirect()->to(url('admin/products'))->with('message_fail', 'Bạn không có quyền duyệt giá.');
+        }
+        $product = Product::query()->find($id);
+        if (! $product) {
+            return redirect()->to(url('admin/products'))->with('message_fail', 'Không tìm thấy sản phẩm.');
+        }
+        $result = $this->salePrices->approve($product, (int) Auth::guard('admin')->id(), (string) $request->input('note', ''));
+        $key = $result['ok'] ? 'message_success' : 'message_fail';
+
+        return redirect()->to(url('admin/products/edit/' . $id))->with($key, $result['message']);
+    }
+
+    public function rejectPrice(Request $request, int $id): RedirectResponse
+    {
+        if (! $request->isMethod('post')) {
+            abort(404);
+        }
+        if (! AdminPermission::isStaff(Auth::guard('admin')->user())) {
+            return redirect()->to(url('admin/products'))->with('message_fail', 'Bạn không có quyền từ chối giá.');
+        }
+        $product = Product::query()->find($id);
+        if (! $product) {
+            return redirect()->to(url('admin/products'))->with('message_fail', 'Không tìm thấy sản phẩm.');
+        }
+        $result = $this->salePrices->reject($product, (int) Auth::guard('admin')->id(), (string) $request->input('note', ''));
+        $key = $result['ok'] ? 'message_success' : 'message_fail';
+
+        return redirect()->to(url('admin/products/edit/' . $id))->with($key, $result['message']);
+    }
+
     private function renderIndex(Request $request, int $offset): View
     {
         $status = (string) $request->query('status', '');
         if (! in_array($status, ['0', '1'], true)) {
             $status = '';
         }
+        $sort = strtolower((string) $request->query('sort', 'id'));
+        if (! in_array($sort, ProductAdminService::SORT_COLUMNS, true)) {
+            $sort = 'id';
+        }
+        $dir = strtolower((string) $request->query('dir', ''));
+        if (! in_array($dir, ['asc', 'desc'], true)) {
+            $dir = $sort === 'id' ? 'desc' : 'asc';
+        }
         $filters = [
             'name' => (string) $request->query('name', ''),
             'catalog_id' => (string) $request->query('catalog_id', ''),
             'status' => $status,
+            'sort' => $sort,
+            'dir' => $dir,
         ];
         $page = $this->products->list($filters, $offset);
         $admin = Auth::guard('admin')->user();

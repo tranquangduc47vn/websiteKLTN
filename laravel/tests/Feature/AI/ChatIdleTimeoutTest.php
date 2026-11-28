@@ -165,6 +165,30 @@ class ChatIdleTimeoutTest extends LegacyMysqlTestCase
         $this->assertSame('ai_active', $new->status);
     }
 
+    public function test_customer_can_message_after_staff_ends_conversation(): void
+    {
+        $user = $this->makeUser();
+        $conversation = $this->openConversation($user, now()->subMinutes(5));
+        $conversation->status = 'staff_joined';
+        $conversation->staff_id = 1;
+        $conversation->staff_name = 'NV Test';
+        $conversation->save();
+
+        app(\App\Services\Ai\ChatService::class)->end((int) $conversation->id, 1);
+        $conversation->refresh();
+        $this->assertSame('closed', $conversation->status);
+
+        $this->actingAs($user, 'web');
+        $res = $this->postJson('/ai-assistant/send', [
+            'message' => 'zzidleconvonly sau khi staff ket thuc',
+            'conversation_id' => $conversation->id,
+        ])->assertOk()->json();
+
+        $this->assertTrue($res['ok']);
+        $this->assertNotSame($conversation->id, (int) $res['conversation_id']);
+        $this->assertSame('ai_active', $res['status'] ?? '');
+    }
+
     public function test_messages_preserved_after_close(): void
     {
         $user = $this->makeUser();

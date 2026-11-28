@@ -8,9 +8,9 @@
 	<meta name="robots" content="noindex, nofollow">
 	<link href="{{ url('assets/admin/css/bootstrap5.min.css') }}" rel="stylesheet">
 	<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
-	<link href="{{ url('assets/admin/css/admin-theme.css') }}?v=11" rel="stylesheet">
+	<link href="{{ url('assets/admin/css/admin-theme.css') }}?v=13" rel="stylesheet">
 	<link href="{{ url('assets/admin/css/admin-shell.css') }}?v=1" rel="stylesheet">
-	<link href="{{ url('assets/admin/css/admin-manage.css') }}?v=3" rel="stylesheet">
+	<link href="{{ url('assets/admin/css/admin-manage.css') }}?v=4" rel="stylesheet">
 	<link href="{{ url('assets/admin/css/admin-dark-mode.css') }}?v=1" rel="stylesheet">
 	{!! \App\Support\Storefront\Csrf::bootstrapScript() !!}
 </head>

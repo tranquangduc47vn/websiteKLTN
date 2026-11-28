@@ -7,7 +7,9 @@ use App\Models\ProductVariant;
 use App\Models\StockReceipt;
 use App\Models\StockReceiptItem;
 use App\Models\Supplier;
+use App\Services\StockReceipt\StockReceiptMarginValidator;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use RuntimeException;
 
 /**
@@ -21,6 +23,7 @@ class StockReceiptService
     public function __construct(
         private readonly InventoryService $inventory,
         private readonly VariantStockService $variants,
+        private readonly StockReceiptMarginValidator $margins,
     ) {
     }
 
@@ -28,9 +31,35 @@ class StockReceiptService
      * @param  list<array<string, mixed>>  $lines
      * @return array{ok: bool, message: string, receipt_id?: int, receipt_code?: string}
      */
-    public function createConfirmed(int $supplierId, string $note, array $lines, int $adminId): array
+    /**
+     * @param  list<int>  $marginConfirmedVariantIds
+     */
+    public function createConfirmed(
+        int $supplierId,
+        string $note,
+        array $lines,
+        int $adminId,
+        array $marginConfirmedVariantIds = [],
+        array $marginConfirmBases = []
+    ): array {
+        return $this->store($supplierId, $note, $lines, $adminId, true, $marginConfirmedVariantIds, $marginConfirmBases);
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $lines
+     * @return array{ok: bool, warnings: list<array<string, mixed>>}
+     */
+    public function previewMarginWarnings(array $lines): array
     {
-        return $this->store($supplierId, $note, $lines, $adminId, true);
+        $validation = $this->validateLines($lines);
+        if (! $validation['ok']) {
+            return ['ok' => false, 'warnings' => [], 'message' => implode(' ', $validation['errors'])];
+        }
+
+        return [
+            'ok' => true,
+            'warnings' => $this->margins->warningsForLines($validation['lines']),
+        ];
     }
 
     /**
@@ -77,10 +106,13 @@ class StockReceiptService
     /**
      * @return array{ok: bool, message: string}
      */
-    public function confirm(int $receiptId, int $adminId): array
+    /**
+     * @param  list<int>  $marginConfirmedVariantIds
+     */
+    public function confirm(int $receiptId, int $adminId, array $marginConfirmedVariantIds = [], array $marginConfirmBases = []): array
     {
         try {
-            return DB::transaction(function () use ($receiptId, $adminId) {
+            return DB::transaction(function () use ($receiptId, $adminId, $marginConfirmedVariantIds, $marginConfirmBases) {
                 $receipt = StockReceipt::query()->where('id', $receiptId)->lockForUpdate()->first();
                 if (! $receipt) {
                     return ['ok' => false, 'message' => 'Phiếu nhập không tồn tại.'];
@@ -99,14 +131,17 @@ class StockReceiptService
                 foreach ($items as $item) {
                     $lines[] = [
                         'variant_id' => (int) $item->variant_id,
-                        'product_id' => (int) $item->product_id,
-                        'size' => (string) $item->size,
-                        'color' => (string) $item->color,
+                        'size' => (string) $item->size_name,
+                        'color' => (string) $item->color_name,
                         'qty' => (int) $item->qty,
                         'unit_cost' => (float) $item->unit_cost,
-                        'subtotal' => (float) $item->subtotal,
+                        'subtotal' => (float) $item->line_total,
                     ];
                 }
+
+                $this->margins->assertConfirmationsOrFail($lines, $marginConfirmedVariantIds, $marginConfirmBases);
+                $lines = $this->margins->enrichSnapshotMetadata($lines, $marginConfirmedVariantIds, $adminId, $marginConfirmBases);
+                $this->updateLineSnapshots((int) $receipt->id, $lines);
 
                 $applied = $this->applyLines((int) $receipt->id, (string) $receipt->receipt_code, $lines, $adminId, $now);
                 $receipt->status = StockReceipt::STATUS_CONFIRMED;
@@ -156,8 +191,18 @@ class StockReceiptService
      * @param  list<array<string, mixed>>  $lines
      * @return array{ok: bool, message: string, receipt_id?: int, receipt_code?: string}
      */
-    private function store(int $supplierId, string $note, array $lines, int $adminId, bool $confirm): array
-    {
+    /**
+     * @param  list<int>  $marginConfirmedVariantIds
+     */
+    private function store(
+        int $supplierId,
+        string $note,
+        array $lines,
+        int $adminId,
+        bool $confirm,
+        array $marginConfirmedVariantIds = [],
+        array $marginConfirmBases = []
+    ): array {
         $supplier = $this->activeSupplier($supplierId);
         if (! $supplier['ok']) {
             return $supplier;
@@ -171,7 +216,19 @@ class StockReceiptService
         $totals = $this->totals($validation['lines']);
 
         try {
-            return DB::transaction(function () use ($supplierId, $note, $adminId, $confirm, $validation, $totals) {
+            $this->margins->assertConfirmationsOrFail($validation['lines'], $marginConfirmedVariantIds, $marginConfirmBases);
+            $snapshotLines = $this->margins->enrichSnapshotMetadata(
+                $validation['lines'],
+                $marginConfirmedVariantIds,
+                $adminId,
+                $marginConfirmBases
+            );
+        } catch (RuntimeException $e) {
+            return ['ok' => false, 'message' => $e->getMessage()];
+        }
+
+        try {
+            return DB::transaction(function () use ($supplierId, $note, $adminId, $confirm, $snapshotLines, $totals) {
                 $now = time();
                 $code = $this->nextCode();
                 $receipt = StockReceipt::query()->create([
@@ -188,10 +245,10 @@ class StockReceiptService
                     'cancelled_at' => null,
                 ]);
 
-                $this->insertLines((int) $receipt->id, $validation['lines']);
+                $this->insertLines((int) $receipt->id, $snapshotLines);
 
                 if ($confirm) {
-                    $amount = $this->applyLines((int) $receipt->id, $code, $validation['lines'], $adminId, $now);
+                    $amount = $this->applyLines((int) $receipt->id, $code, $snapshotLines, $adminId, $now);
                     if ($amount > 0) {
                         $receipt->total_amount = $amount;
                         $receipt->save();
@@ -310,18 +367,25 @@ class StockReceiptService
      */
     private function applyLines(int $receiptId, string $code, array $lines, int $adminId, int $now): float
     {
+        $receiptItemIds = StockReceiptItem::query()
+            ->where('receipt_id', $receiptId)
+            ->pluck('id', 'variant_id');
+
         $total = 0.0;
         $products = [];
         foreach ($lines as $line) {
+            $variantId = (int) $line['variant_id'];
             $applied = $this->inventory->receiveStock(
-                (int) $line['variant_id'],
+                $variantId,
                 (int) $line['qty'],
                 (float) $line['unit_cost'],
                 (float) $line['subtotal'],
                 $receiptId,
                 $code,
                 $adminId,
-                $now
+                $now,
+                (int) ($line['product_id'] ?? 0),
+                (int) ($receiptItemIds[$variantId] ?? 0) ?: null,
             );
             if (empty($applied['ok'])) {
                 throw new RuntimeException((string) ($applied['message'] ?? 'Nhập kho thất bại.'));
@@ -342,8 +406,10 @@ class StockReceiptService
      */
     private function insertLines(int $receiptId, array $lines): void
     {
+        $hasSnapshot = Schema::hasColumn('stock_receipt_items', 'sale_price_at_import');
+
         foreach ($lines as $line) {
-            StockReceiptItem::query()->create([
+            $row = [
                 'receipt_id' => $receiptId,
                 'variant_id' => $line['variant_id'],
                 'sku' => (string) (ProductVariant::query()->where('id', $line['variant_id'])->value('sku') ?? ''),
@@ -353,7 +419,40 @@ class StockReceiptService
                 'unit_cost' => $line['unit_cost'],
                 'line_total' => $line['subtotal'],
                 'note' => '',
-            ]);
+            ];
+            if ($hasSnapshot) {
+                $row['product_id'] = $line['product_id'] ?? null;
+                $row['sale_price_at_import'] = $line['sale_price_at_import'] ?? null;
+                $row['sale_price_status_at_import'] = $line['sale_price_status_at_import'] ?? null;
+                $row['import_margin_warning'] = (int) ($line['import_margin_warning'] ?? 0);
+                $row['warning_confirmed_by'] = $line['warning_confirmed_by'] ?? null;
+                $row['warning_confirmed_at'] = $line['warning_confirmed_at'] ?? null;
+            }
+            StockReceiptItem::query()->create($row);
+        }
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $lines
+     */
+    private function updateLineSnapshots(int $receiptId, array $lines): void
+    {
+        if (! Schema::hasColumn('stock_receipt_items', 'sale_price_at_import')) {
+            return;
+        }
+
+        foreach ($lines as $line) {
+            StockReceiptItem::query()
+                ->where('receipt_id', $receiptId)
+                ->where('variant_id', (int) $line['variant_id'])
+                ->update([
+                    'product_id' => $line['product_id'] ?? null,
+                    'sale_price_at_import' => $line['sale_price_at_import'] ?? null,
+                    'sale_price_status_at_import' => $line['sale_price_status_at_import'] ?? null,
+                    'import_margin_warning' => (int) ($line['import_margin_warning'] ?? 0),
+                    'warning_confirmed_by' => $line['warning_confirmed_by'] ?? null,
+                    'warning_confirmed_at' => $line['warning_confirmed_at'] ?? null,
+                ]);
         }
     }
 

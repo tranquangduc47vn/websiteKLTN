@@ -708,10 +708,8 @@
 	color: #fff;
 }
 
-.support-chat-widget.is-conversation-closed .support-chat-panel__form,
-.support-chat-widget.is-conversation-closed #support-chat-quick-replies {
-	opacity: 0.55;
-	pointer-events: none;
+.support-chat-widget.is-conversation-closed .support-chat-panel__status-text {
+	color: var(--sc-muted, #94a3b8);
 }
 
 @media (max-width: 480px) {

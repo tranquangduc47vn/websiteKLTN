@@ -102,8 +102,8 @@ class AiAssistantController extends Controller
         }
 
         $product = Product::query()->active()->find($id);
-        if (! $product) {
-            return response()->json(['ok' => false, 'message' => 'Sản phẩm không tồn tại hoặc đã ngừng kinh doanh.']);
+        if (! $product || ! $product->isSellable()) {
+            return response()->json(['ok' => false, 'message' => 'Sản phẩm không tồn tại hoặc chưa sẵn sàng để mua.']);
         }
 
         return response()->json(array_merge(

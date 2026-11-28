@@ -38,7 +38,39 @@ class StoreReceiptRequest extends FormRequest
             'unit_cost' => ['nullable', 'array'],
             'size' => ['nullable', 'array'],
             'color' => ['nullable', 'array'],
+            'margin_confirm' => ['nullable', 'array'],
+            'margin_confirm.*' => ['integer'],
+            'margin_confirm_basis' => ['nullable', 'array'],
+            'margin_confirm_basis.*' => ['numeric'],
         ];
+    }
+
+    /**
+     * @return list<int>
+     */
+    public function marginConfirmations(): array
+    {
+        $raw = (array) $this->input('margin_confirm', []);
+
+        return array_values(array_unique(array_filter(array_map('intval', $raw), fn (int $id) => $id > 0)));
+    }
+
+    /**
+     * @return array<int, float> variant_id => giá bán khi người dùng xác nhận cảnh báo
+     */
+    public function marginConfirmBases(): array
+    {
+        $raw = (array) $this->input('margin_confirm_basis', []);
+        $out = [];
+        foreach ($raw as $key => $value) {
+            $variantId = (int) $key;
+            if ($variantId <= 0) {
+                continue;
+            }
+            $out[$variantId] = (float) $value;
+        }
+
+        return $out;
     }
 
     protected function failedValidation(Validator $validator): void
