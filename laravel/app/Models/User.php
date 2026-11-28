@@ -61,6 +61,7 @@ class User extends BaseModel implements Authenticatable
 
     protected $hidden = [
         'password_hash',
+        'remember_token',
     ];
 
     protected function casts(): array

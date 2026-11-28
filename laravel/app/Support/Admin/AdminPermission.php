@@ -50,6 +50,9 @@ final class AdminPermission
             'inventory.count' => $isAdmin || $isMod,
             'inventory.adjust', 'inventory.manage' => $isAdmin,
             'stock.receipt' => $isAdmin || $isMod,
+            'product.submit' => $isStaff,
+            'product.review' => $isAdmin,
+            'product.price', 'product.publish', 'product.catalog_write' => $isAdmin,
             'stock.manage', 'product.manage', 'catalog.manage', 'banner.manage', 'content.manage' => $isStaff,
             'voucher.manage' => $isAdmin,
             'product.delete_single', 'product.delete', 'product.bulk_delete',
@@ -91,7 +94,7 @@ final class AdminPermission
 
         $slug = (string) $slug;
         $userOnly = ['home'];
-        $staff = ['catalog', 'products', 'product-reviews', 'slider', 'users', 'admin', 'posts', 'page', 'banner', 'branding', 'store', 'tuyendung', 'hoptac', 'vanchuyen', 'voucher'];
+        $staff = ['catalog', 'products', 'product-submissions', 'product-reviews', 'slider', 'users', 'admin', 'posts', 'page', 'banner', 'branding', 'store', 'tuyendung', 'hoptac', 'vanchuyen', 'voucher'];
         $warehouse = ['inventory', 'receipts', 'inventory-adjust', 'stock-movements', 'suppliers', 'stock-receipts', 'stock-inventory'];
         $level = (int) $admin->level;
 

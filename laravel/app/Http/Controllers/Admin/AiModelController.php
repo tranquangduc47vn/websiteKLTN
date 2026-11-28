@@ -58,6 +58,7 @@ class AiModelController extends Controller
         return view('admin.ai.models.form', [
             'model' => null,
             'providers' => AiProviderType::allowedForManager(),
+            'hasStoredKey' => false,
         ]);
     }
 
@@ -115,6 +116,7 @@ class AiModelController extends Controller
         return view('admin.ai.models.form', [
             'model' => $model,
             'providers' => AiProviderType::allowedForManager(),
+            'hasStoredKey' => trim((string) ($model->api_key_encrypted ?? '')) !== '',
         ]);
     }
 
@@ -203,11 +205,22 @@ class AiModelController extends Controller
         }
 
         $apiKey = trim((string) $request->input('api_key', ''));
+        $configId = (int) $request->input('ai_model_id', 0);
+        if ($apiKey === '' && $configId > 0) {
+            $stored = AiModel::query()->find($configId);
+            if ($stored) {
+                try {
+                    $apiKey = trim($stored->decryptedApiKey());
+                } catch (\Throwable) {
+                    $apiKey = '';
+                }
+            }
+        }
         if ($apiKey === '') {
             return response()->json(array_merge([
                 'ok' => false,
                 'error_code' => 'INVALID_API_KEY',
-                'message' => 'Vui lòng nhập API Key.',
+                'message' => 'Vui lòng nhập API Key hoặc lưu cấu hình trước khi kiểm tra lại.',
             ], Csrf::jsonMeta()), 422);
         }
 

@@ -31,7 +31,8 @@
 		</div>
 		<div class="mb-3">
 			<label class="form-label">Liên kết</label>
-			<input class="form-control" name="link" maxlength="255" value="{{ old('link', $slider->link ?? '') }}">
+			<input class="form-control" name="link" maxlength="255" value="{{ old('link', $slider->link ?? '') }}" placeholder="/ten-trang-hoac-danh-muc">
+			<div class="form-text">Nên dùng đường dẫn tương đối (ví dụ <code>/khoanh-khac-thanh-thoi-p1</code>), không dán <code>localhost</code>.</div>
 		</div>
 		<div class="mb-0">
 			<label class="form-label">Thứ tự</label>

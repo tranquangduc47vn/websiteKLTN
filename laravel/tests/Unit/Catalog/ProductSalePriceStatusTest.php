@@ -64,6 +64,6 @@ class ProductSalePriceStatusTest extends TestCase
         ]);
 
         $ids = Product::query()->sellable()->pluck('id')->all();
-        $this->assertCount(1, $ids);
+        $this->assertSame([1, 2], array_values($ids));
     }
 }

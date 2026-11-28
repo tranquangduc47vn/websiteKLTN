@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Storefront;
 use App\Http\Controllers\Controller;
 use App\Models\Banner;
 use App\Models\Product;
+use App\Support\Catalog\ProductSubmissionGate;
 use App\Models\Slider;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -32,7 +33,7 @@ class HomeController extends Controller
             "slider" => Slider::query()->orderByDesc("sort_order")->get(),
             "list_banner" => Banner::query()->orderBy("sort_order")->get(),
             "new_product" => $this->storefrontList("id"),
-            "hot_product" => Product::query()->active()->inStock()->sellable()->where("sold_count", ">", 0)
+            "hot_product" => ProductSubmissionGate::listingQuery()->where("sold_count", ">", 0)
                 ->orderByDesc("sold_count")->limit(6)->get(),
             "view_product" => $this->storefrontList("view_count"),
         ]);
@@ -53,10 +54,7 @@ class HomeController extends Controller
             $orderColumn = "id";
         }
 
-        return Product::query()
-            ->active()
-            ->inStock()
-            ->sellable()
+        return ProductSubmissionGate::listingQuery()
             ->orderByDesc($orderColumn)
             ->limit(6)
             ->get();

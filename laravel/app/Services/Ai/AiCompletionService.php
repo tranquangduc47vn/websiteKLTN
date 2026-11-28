@@ -57,7 +57,9 @@ class AiCompletionService
         $credentials = $this->models->credentialsFromModel($model);
         $raw = $this->invokeRaw(AiFeature::CONTENT_WRITER, $credentials, fn () => $this->providers->driver($credentials->provider)
             ->testConnection($credentials));
-        $model->last_test_status = ($raw['ok'] ?? false) ? 'ok' : ((string) ($raw['error'] ?? 'failed'));
+        $model->last_test_status = ($raw['ok'] ?? false)
+            ? 'ok'
+            : \Illuminate\Support\Str::limit((string) ($raw['message'] ?? ($raw['error'] ?? 'failed')), 200);
         $model->last_tested_at = now();
         $model->save();
 

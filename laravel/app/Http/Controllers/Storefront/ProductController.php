@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Storefront;
 use App\Http\Controllers\Controller;
 use App\Models\Catalog;
 use App\Models\Product;
+use App\Support\Catalog\ProductSubmissionGate;
 use App\Services\ReviewService;
 use App\Support\Storefront\CatalogTree;
 use App\Support\Storefront\Flash;
@@ -109,7 +110,7 @@ class ProductController extends Controller
 
         $finalCatalogIds = $this->resolveFinalCatalogIds($request, (int) $catalogModel->id);
 
-        $builder = $this->applyFilters(Product::query()->active()->inStock()->sellable(), $finalCatalogIds, $priceRange);
+        $builder = $this->applyFilters(ProductSubmissionGate::listingQuery(), $finalCatalogIds, $priceRange);
         $total = (clone $builder)->count();
 
         $hasFilters = $request->filled("category") || $request->filled("size")
@@ -171,7 +172,7 @@ class ProductController extends Controller
 
         $priceRange = $request->query("price_range");
         $builder = $this->applyFilters(
-            Product::query()->active()->inStock()->sellable()->where("sold_count", ">", 0),
+            ProductSubmissionGate::listingQuery()->where("sold_count", ">", 0),
             $this->resolveFinalCatalogIds($request, 0),
             $priceRange
         );
@@ -216,7 +217,7 @@ class ProductController extends Controller
         }
         $offset = (int) $offset;
 
-        $builder = Product::query()->active()->inStock()->sellable();
+        $builder = ProductSubmissionGate::listingQuery();
         $total = (clone $builder)->count();
         $page = (int) floor(max(0, $offset) / self::PER_PAGE) + 1;
 
@@ -252,7 +253,7 @@ class ProductController extends Controller
 
         $priceRange = $request->query("price_range");
         $builder = $this->applyFilters(
-            Product::query()->active()->inStock()->sellable(),
+            ProductSubmissionGate::listingQuery(),
             $this->resolveFinalCatalogIds($request, 0),
             $priceRange
         );
@@ -301,7 +302,7 @@ class ProductController extends Controller
 
         $priceRange = $request->query("price_range");
         $builder = $this->applyFilters(
-            Product::query()->active()->inStock()->sellable()->where('discount_amount', '>', 0),
+            ProductSubmissionGate::listingQuery()->where('discount_amount', '>', 0),
             $this->resolveFinalCatalogIds($request, 0),
             $priceRange
         );
@@ -388,7 +389,7 @@ class ProductController extends Controller
 
         $finalCatalogIds = $this->resolveFinalCatalogIds($request, 0);
 
-        $builder = $this->applyFilters(Product::query()->active()->inStock()->sellable(), $finalCatalogIds, $priceRange)
+        $builder = $this->applyFilters(ProductSubmissionGate::listingQuery(), $finalCatalogIds, $priceRange)
             ->search($keyword !== "" ? $keyword : null, true);
         $total = (clone $builder)->count();
 
@@ -465,6 +466,12 @@ class ProductController extends Controller
             return redirect(url('/'));
         }
 
+        if (! ProductSubmissionGate::passes($product)) {
+            Flash::store('fail', 'Sản phẩm chưa được công khai.');
+
+            return redirect(url('/'));
+        }
+
         if ($product->totalStock() <= 0) {
             Flash::store('fail', 'Sản phẩm đã hết hàng.');
 
@@ -496,12 +503,12 @@ class ProductController extends Controller
 
         $variantStockMap = $this->variantStockMap($id);
 
-        $productSub = Product::query()->active()->inStock()->sellable()
+        $productSub = ProductSubmissionGate::listingQuery()
             ->where("category_id", $product->category_id)
             ->where("id", "!=", $id)
             ->limit(4)->get();
 
-        $productView = Product::query()->active()->inStock()->sellable()->orderByDesc("sold_count")->limit(4)->get();
+        $productView = ProductSubmissionGate::listingQuery()->orderByDesc("sold_count")->limit(4)->get();
 
         $reviewData = app(ReviewService::class)->forProduct($id, $this->ratingSessionToken($request));
         if ($reviewData["rate_count"] > 0) {

@@ -35,7 +35,7 @@ class AiUsageRecorder
             AiUsageLog::query()->create([
                 'provider' => $credentials->provider,
                 'ai_model_id' => $configurationId > 0 ? $configurationId : null,
-                'model_id' => mb_substr($credentials->modelId, 0, 128),
+                'model_id' => mb_substr((string) ($raw['effective_model_id'] ?? $credentials->modelId), 0, 128),
                 'feature' => AiUsageFeature::fromAiFeature($aiFeature),
                 'input_tokens' => $usage['input_tokens'] ?? null,
                 'output_tokens' => $usage['output_tokens'] ?? null,

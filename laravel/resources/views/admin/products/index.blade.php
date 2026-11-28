@@ -56,7 +56,11 @@
 		<h1 class="admin-page-title">Quản lý sản phẩm</h1>
 		<p class="admin-page-subtitle">Tìm thấy: {{ $total }}</p>
 	</div>
-	<a class="btn btn-primary" href="{{ url('admin/products/add') }}"><i class="fa-solid fa-plus me-1"></i>Thêm sản phẩm</a>
+	@if (\App\Support\Admin\AdminPermission::can($login ?? null, 'product.catalog_write'))
+		<a class="btn btn-primary" href="{{ url('admin/products/add') }}"><i class="fa-solid fa-plus me-1"></i>Thêm sản phẩm</a>
+	@else
+		<a class="btn btn-outline-primary" href="{{ route('admin.product-submissions.create') }}"><i class="fa-solid fa-file-circle-plus me-1"></i>Đề xuất sản phẩm</a>
+	@endif
 </div>
 <div class="admin-card">
 	<div class="admin-card-body">

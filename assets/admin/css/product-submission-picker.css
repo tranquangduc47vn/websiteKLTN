@@ -1,0 +1,25 @@
+.submission-color-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35rem;
+	border: 1px solid var(--bs-border-color, #dee2e6);
+	border-radius: 999px;
+	padding: 0.35rem 0.75rem;
+	cursor: pointer;
+	user-select: none;
+	margin: 0.15rem;
+	background: var(--bs-body-bg, #fff);
+}
+
+.submission-color-chip:has(input:checked) {
+	border-color: var(--bs-primary);
+	background: rgba(13, 110, 253, 0.08);
+}
+
+.submission-color-panel {
+	background: var(--bs-tertiary-bg, #f8f9fa);
+}
+
+#submission-variant-preview-list .badge {
+	font-weight: 500;
+}

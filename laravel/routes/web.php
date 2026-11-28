@@ -428,6 +428,74 @@ Route::prefix('admin')->name('admin.')->group(function () {
                 ->where('path', '.*')->name('branding.path');
         });
 
+        Route::middleware('admin.permission:product.price')->group(function () {
+            Route::get('product-submissions/pricing', [\App\Http\Controllers\Admin\ProductSubmissionPricingController::class, 'index'])
+                ->name('product-submissions.pricing.index');
+            Route::get('product-submissions/pricing/{id}', [\App\Http\Controllers\Admin\ProductSubmissionPricingController::class, 'show'])
+                ->whereNumber('id')->name('product-submissions.pricing.show');
+            Route::post('product-submissions/pricing/{id}', [\App\Http\Controllers\Admin\ProductSubmissionPricingController::class, 'save'])
+                ->whereNumber('id')->name('product-submissions.pricing.save');
+            Route::post('product-submissions/pricing/{id}/approve-price', [\App\Http\Controllers\Admin\ProductSubmissionPricingController::class, 'approvePrice'])
+                ->whereNumber('id')->name('product-submissions.pricing.approve-price');
+            Route::post('product-submissions/pricing/{id}/reject-price', [\App\Http\Controllers\Admin\ProductSubmissionPricingController::class, 'rejectPrice'])
+                ->whereNumber('id')->name('product-submissions.pricing.reject-price');
+        });
+
+        Route::middleware('admin.permission:product.publish')->group(function () {
+            Route::post('product-submissions/pricing/{id}/publish', [\App\Http\Controllers\Admin\ProductSubmissionPricingController::class, 'publish'])
+                ->whereNumber('id')->name('product-submissions.pricing.publish');
+        });
+
+        Route::middleware('admin.permission:product.review')->group(function () {
+            Route::get('product-submissions/expand/review/{id}', [\App\Http\Controllers\Admin\ProductVariantExpansionController::class, 'reviewShow'])
+                ->whereNumber('id')->name('product-submissions.expand.review.show');
+            Route::post('product-submissions/expand/review/{id}/approve', [\App\Http\Controllers\Admin\ProductVariantExpansionController::class, 'approve'])
+                ->whereNumber('id')->name('product-submissions.expand.review.approve');
+            Route::post('product-submissions/expand/review/{id}/reject', [\App\Http\Controllers\Admin\ProductVariantExpansionController::class, 'reject'])
+                ->whereNumber('id')->name('product-submissions.expand.review.reject');
+        });
+
+        Route::middleware('admin.permission:product.review')->group(function () {
+            Route::get('product-submissions/review', [\App\Http\Controllers\Admin\ProductSubmissionReviewController::class, 'index'])
+                ->name('product-submissions.review.index');
+            Route::get('product-submissions/review/{id}', [\App\Http\Controllers\Admin\ProductSubmissionReviewController::class, 'show'])
+                ->whereNumber('id')->name('product-submissions.review.show');
+            Route::post('product-submissions/review/{id}', [\App\Http\Controllers\Admin\ProductSubmissionReviewController::class, 'update'])
+                ->whereNumber('id')->name('product-submissions.review.update');
+            Route::post('product-submissions/review/{id}/approve', [\App\Http\Controllers\Admin\ProductSubmissionReviewController::class, 'approve'])
+                ->whereNumber('id')->name('product-submissions.review.approve');
+            Route::post('product-submissions/review/{id}/reject', [\App\Http\Controllers\Admin\ProductSubmissionReviewController::class, 'reject'])
+                ->whereNumber('id')->name('product-submissions.review.reject');
+        });
+
+        Route::middleware('admin.permission:product.submit')->group(function () {
+            Route::get('product-submissions/expand', [\App\Http\Controllers\Admin\ProductVariantExpansionController::class, 'index'])
+                ->name('product-submissions.expand.index');
+            Route::get('product-submissions/expand/pick', [\App\Http\Controllers\Admin\ProductVariantExpansionController::class, 'pick'])
+                ->name('product-submissions.expand.pick');
+            Route::get('product-submissions/expand/create/{productId}', [\App\Http\Controllers\Admin\ProductVariantExpansionController::class, 'create'])
+                ->whereNumber('productId')->name('product-submissions.expand.create');
+            Route::post('product-submissions/expand/create/{productId}', [\App\Http\Controllers\Admin\ProductVariantExpansionController::class, 'store'])
+                ->whereNumber('productId')->name('product-submissions.expand.store');
+            Route::get('product-submissions/expand/{id}', [\App\Http\Controllers\Admin\ProductVariantExpansionController::class, 'show'])
+                ->whereNumber('id')->name('product-submissions.expand.show');
+
+            Route::get('product-submissions', [\App\Http\Controllers\Admin\ProductSubmissionController::class, 'index'])
+                ->name('product-submissions.index');
+            Route::get('product-submissions/create', [\App\Http\Controllers\Admin\ProductSubmissionController::class, 'create'])
+                ->name('product-submissions.create');
+            Route::post('product-submissions/create', [\App\Http\Controllers\Admin\ProductSubmissionController::class, 'store'])
+                ->name('product-submissions.store');
+            Route::get('product-submissions/{id}', [\App\Http\Controllers\Admin\ProductSubmissionController::class, 'show'])
+                ->whereNumber('id')->name('product-submissions.show');
+            Route::get('product-submissions/{id}/edit', [\App\Http\Controllers\Admin\ProductSubmissionController::class, 'edit'])
+                ->whereNumber('id')->name('product-submissions.edit');
+            Route::post('product-submissions/{id}/edit', [\App\Http\Controllers\Admin\ProductSubmissionController::class, 'update'])
+                ->whereNumber('id')->name('product-submissions.update');
+            Route::post('product-submissions/{id}/submit', [\App\Http\Controllers\Admin\ProductSubmissionController::class, 'submit'])
+                ->whereNumber('id')->name('product-submissions.submit');
+        });
+
         Route::middleware('admin.permission:product.manage')->group(function () {
             Route::get('products', [\App\Http\Controllers\Admin\ProductController::class, 'index'])->name('products.index');
             Route::post('products/ai-description', [\App\Http\Controllers\Admin\ProductController::class, 'generateDescription'])

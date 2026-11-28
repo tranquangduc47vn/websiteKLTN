@@ -2,13 +2,14 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Support\Admin\AdminPermission;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StoreProductRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return true;
+        return AdminPermission::can($this->user('admin'), 'product.catalog_write');
     }
 
     protected function prepareForValidation(): void

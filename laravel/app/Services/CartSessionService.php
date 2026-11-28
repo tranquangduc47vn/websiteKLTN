@@ -326,6 +326,11 @@ class CartSessionService
                 $changed = true;
                 continue;
             }
+            if (! \App\Support\Catalog\ProductSubmissionGate::passes($product)) {
+                $removed[] = (string) $product->name;
+                $changed = true;
+                continue;
+            }
 
             $qty = max(1, (int) ($item['qty'] ?? 1));
             $check = $this->stock->validateCartQuantity(
@@ -437,6 +442,9 @@ class CartSessionService
             return CartActionResult::failure(CartActionResult::PRODUCT_INACTIVE, self::MSG_PRODUCT_INACTIVE, $cart, [], $product);
         }
         if (! $product->isSellable()) {
+            return CartActionResult::failure(CartActionResult::NOT_SELLABLE, self::MSG_NOT_SELLABLE, $cart, [], $product);
+        }
+        if (! \App\Support\Catalog\ProductSubmissionGate::passes($product)) {
             return CartActionResult::failure(CartActionResult::NOT_SELLABLE, self::MSG_NOT_SELLABLE, $cart, [], $product);
         }
 

@@ -1,6 +1,7 @@
 @extends('layouts.admin.app')
 
 @section('content')
+@php $staffSuccessMsg = session('message_success'); @endphp
 <nav aria-label="breadcrumb" class="admin-breadcrumb">
 	<ol class="breadcrumb mb-0">
 		<li class="breadcrumb-item"><a href="{{ url('admin') }}">Trang chủ</a></li>
@@ -46,4 +47,20 @@
 		</table>
 	</div>
 </div>
+@endsection
+
+@section('scripts')
+@if ($staffSuccessMsg)
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+	var banner = document.querySelector('.admin-main .alert-success');
+	if (banner) {
+		banner.remove();
+	}
+	if (typeof window.admSuccess === 'function') {
+		window.admSuccess(@json($staffSuccessMsg));
+	}
+});
+</script>
+@endif
 @endsection

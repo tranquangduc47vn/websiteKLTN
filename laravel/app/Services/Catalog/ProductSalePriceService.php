@@ -120,6 +120,77 @@ final class ProductSalePriceService
     }
 
     /**
+     * Admin catalog: áp dụng giá ngay, không qua hàng đợi duyệt.
+     *
+     * @return array{ok: bool, message: string}
+     */
+    public function applyDirectPrice(Product $product, float $listPrice, float $discountAmount, int $adminId = 0): array
+    {
+        if (! $this->isWorkflowEnabled()) {
+            $product->update([
+                'list_price' => max(0, $listPrice),
+                'discount_amount' => max(0, $discountAmount),
+            ]);
+
+            return ['ok' => true, 'message' => ''];
+        }
+
+        $listPrice = round(max(0, $listPrice), 2);
+        $discountAmount = round(max(0, $discountAmount), 2);
+        $final = max(0.0, round($listPrice - $discountAmount, 2));
+
+        if ($final <= 0) {
+            $product->update([
+                'list_price' => 0,
+                'discount_amount' => 0,
+                'pending_list_price' => null,
+                'pending_discount_amount' => null,
+                'sale_price_status' => ProductSalePriceStatus::PENDING_SETUP,
+            ]);
+
+            return ['ok' => true, 'message' => ''];
+        }
+
+        $unchanged = abs((float) $product->list_price - $listPrice) < 0.01
+            && abs((float) $product->discount_amount - $discountAmount) < 0.01
+            && (string) ($product->sale_price_status ?? '') === ProductSalePriceStatus::APPROVED
+            && $product->pending_list_price === null
+            && $product->pending_discount_amount === null;
+
+        if ($unchanged) {
+            return ['ok' => true, 'message' => ''];
+        }
+
+        $prevList = (float) $product->list_price;
+        $prevDisc = (float) $product->discount_amount;
+
+        DB::transaction(function () use ($product, $listPrice, $discountAmount, $adminId, $prevList, $prevDisc) {
+            $product->update([
+                'list_price' => $listPrice,
+                'discount_amount' => $discountAmount,
+                'pending_list_price' => null,
+                'pending_discount_amount' => null,
+                'sale_price_status' => ProductSalePriceStatus::APPROVED,
+                'sale_price_approved_at' => now(),
+                'sale_price_approved_by' => $adminId > 0 ? $adminId : null,
+            ]);
+
+            $this->recordHistory(
+                (int) $product->id,
+                ProductSalePriceHistory::EVENT_APPROVED,
+                $listPrice,
+                $discountAmount,
+                $prevList,
+                $prevDisc,
+                $adminId > 0 ? $adminId : null,
+                'Admin catalog — áp dụng trực tiếp'
+            );
+        });
+
+        return ['ok' => true, 'message' => ''];
+    }
+
+    /**
      * @return array{ok: bool, message: string}
      */
     public function approve(Product $product, int $adminId, ?string $note = null): array

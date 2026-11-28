@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Slider;
+use App\Support\Admin\SliderLinkNormalizer;
 use App\Support\Admin\UploadImage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -45,7 +46,7 @@ class SliderController extends Controller
         }
 
         $name = trim((string) $request->input('name', ''));
-        $link = trim((string) $request->input('link', ''));
+        $link = SliderLinkNormalizer::normalize((string) $request->input('link', ''));
         $sort = (int) $request->input('sort_order', 1);
         if ($name === '' || mb_strlen($name) > 255 || $link === '' || mb_strlen($link) > 255) {
             return back()->withInput()->with('message_fail', 'Tên và liên kết là bắt buộc, tối đa 255 ký tự.');

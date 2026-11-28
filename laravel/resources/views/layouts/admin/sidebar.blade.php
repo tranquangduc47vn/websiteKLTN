@@ -14,13 +14,19 @@
 		return 'active';
 	};
 	$link = function (array $item, bool $sub = false) use ($allowed, $active, $admin_pending_orders, $can) {
-		$navPerm = $item['permission'] ?? null;
-		if ($navPerm !== null) {
-			if (! $can($navPerm)) {
+		if (isset($item['nav_can']) && is_callable($item['nav_can'])) {
+			if (! $item['nav_can']()) {
 				return '';
 			}
-		} elseif (! $allowed($item['slug'])) {
-			return '';
+		} else {
+			$navPerm = $item['permission'] ?? null;
+			if ($navPerm !== null) {
+				if (! $can($navPerm)) {
+					return '';
+				}
+			} elseif (! $allowed($item['slug'])) {
+				return '';
+			}
 		}
 		$isActive = $item['is_active'] ?? null;
 		if (is_callable($isActive)) {
@@ -51,6 +57,30 @@
 		['slug' => 'voucher', 'url' => url('admin/voucher'), 'icon' => 'fa-solid fa-ticket', 'label' => 'Voucher'],
 	];
 	$catalog = [
+		[
+			'slug' => 'product-submissions',
+			'url' => url('admin/product-submissions'),
+			'icon' => 'fa-solid fa-file-circle-plus',
+			'label' => 'Đề xuất sản phẩm',
+			'nav_can' => fn () => $can('product.submit') || $can('product.review'),
+			'is_active' => fn () => $current === 'product-submissions' && ! in_array($segment3, ['pricing', 'expand'], true),
+		],
+		[
+			'permission' => 'product.submit',
+			'slug' => 'product-submissions',
+			'url' => url('admin/product-submissions/expand'),
+			'icon' => 'fa-solid fa-layer-group',
+			'label' => 'Bổ sung biến thể',
+			'is_active' => fn () => $current === 'product-submissions' && $segment3 === 'expand',
+		],
+		[
+			'permission' => 'product.price',
+			'slug' => 'product-submissions',
+			'url' => url('admin/product-submissions/pricing'),
+			'icon' => 'fa-solid fa-tags',
+			'label' => 'Định giá & công khai',
+			'is_active' => fn () => $current === 'product-submissions' && $segment3 === 'pricing',
+		],
 		['slug' => 'products', 'url' => url('admin/products'), 'icon' => 'fa-solid fa-shirt', 'label' => 'Sản phẩm'],
 		['slug' => 'product-reviews', 'url' => url('admin/product-reviews'), 'icon' => 'fa-solid fa-star', 'label' => 'Đánh giá sản phẩm'],
 		['slug' => 'catalog', 'url' => url('admin/catalog'), 'icon' => 'fa-solid fa-folder-tree', 'label' => 'Danh mục'],
@@ -96,7 +126,7 @@
 			'is_active' => fn () => $current === 'ai-assistant' && $segment3 === 'faq',
 		],
 	];
-	$catalogSlugs = ['products', 'product-reviews', 'catalog'];
+	$catalogSlugs = ['products', 'product-submissions', 'product-reviews', 'catalog'];
 	$whSlugs = ['inventory', 'receipts', 'inventory-adjust', 'stock-movements', 'suppliers', 'stock-receipts', 'stock-inventory'];
 	$contentSlugs = ['slider', 'posts', 'page', 'banner', 'branding', 'store', 'tuyendung', 'hoptac', 'vanchuyen'];
 	$aiSlugs = ['ai-usage', 'ai-models', 'ai-assistant'];

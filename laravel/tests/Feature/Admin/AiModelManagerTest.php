@@ -124,7 +124,53 @@ class AiModelManagerTest extends AdminTestCase
         $this->assertStringContainsString('adm-ai-form-actions', $html);
         $this->assertStringContainsString('name="model_id"', $html);
         $this->assertStringNotContainsString('name="model_id" id="model_id" value="" required', $html);
-        $this->assertStringContainsString('ai-models-form.js?v=2', $html);
+        $this->assertStringContainsString('ai-models-form.js?v=3', $html);
+    }
+
+    public function test_discover_accepts_stored_key_via_ai_model_id(): void
+    {
+        $this->actingAs($this->makeAdmin(), 'admin');
+        Http::fake([
+            'generativelanguage.googleapis.com/*' => Http::response([
+                'models' => [
+                    ['name' => 'models/gemini-stored-discover', 'supportedGenerationMethods' => ['generateContent']],
+                ],
+            ], 200),
+        ]);
+
+        $model = AiModel::query()->create([
+            'name' => 'Stored',
+            'provider' => 'gemini',
+            'model_id' => 'gemini-stored-discover',
+            'api_key_encrypted' => AiModel::encryptApiKey(self::KEY),
+            'is_active' => true,
+        ]);
+
+        $json = $this->postJson('/admin/ai-models/discover', [
+            'provider' => 'gemini',
+            'api_key' => '',
+            'ai_model_id' => $model->id,
+        ])->assertOk()->json();
+
+        $this->assertTrue($json['ok']);
+        $this->assertSame('gemini-stored-discover', $json['models'][0]['id']);
+    }
+
+    public function test_edit_form_shows_saved_key_without_plaintext_input(): void
+    {
+        $this->actingAs($this->makeAdmin(), 'admin');
+        $model = AiModel::query()->create([
+            'name' => 'Mask',
+            'provider' => 'gemini',
+            'model_id' => 'gemini-mask',
+            'api_key_encrypted' => AiModel::encryptApiKey(self::KEY),
+            'is_active' => true,
+        ]);
+
+        $html = $this->get('/admin/ai-models/'.$model->id.'/edit')->assertOk()->getContent();
+        $this->assertStringContainsString('Đã lưu trên server', $html);
+        $this->assertStringContainsString('admAiChangeKey', $html);
+        $this->assertStringNotContainsString(self::KEY, $html);
     }
 
     public function test_edit_can_rename_without_rediscover_when_config_unchanged(): void

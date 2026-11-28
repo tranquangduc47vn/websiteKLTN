@@ -112,7 +112,7 @@ class AdminController extends Controller
             return redirect('/admin/admin')->with('message_fail', 'Bạn không thể cấp quyền ADMIN cho người khác!');
         }
         if (Admin::query()->where('email', $data['email'])->exists()) {
-            return back()->withInput()->with('message_fail', 'Thêm thành viên thất bại');
+            return back()->withInput()->with('message_fail', 'Email này đã được sử dụng. Vui lòng chọn email khác.');
         }
 
         Admin::query()->create([

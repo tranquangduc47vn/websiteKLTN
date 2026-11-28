@@ -29,7 +29,7 @@
 	</div>
 	@include('admin.partials.confirm-modal')
 	<script src="{{ url('assets/admin/js/bootstrap5.bundle.min.js') }}"></script>
-	<script src="{{ url('assets/admin/js/admin-manage.js') }}?v=4"></script>
+	<script src="{{ url('assets/admin/js/admin-manage.js') }}?v=5"></script>
 	@stack('scripts')
 </body>
 </html>

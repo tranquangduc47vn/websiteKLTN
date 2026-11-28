@@ -39,7 +39,7 @@
 <div class="col-xs-12 col-sm-12 col-md-12 col-lg-12 clearpaddingr jm-pdp-lux">
     <div class="col-xs-12 col-sm-12 col-md-12 col-lg-12 clearpadding">
 
-        <link rel="stylesheet" href="{{ $siteAssetUrl }}css/style-detail.css?v=18" type="text/css">
+        <link rel="stylesheet" href="{{ $siteAssetUrl }}css/style-detail.css?v=22" type="text/css">
         <link rel="stylesheet" href="{{ $siteAssetUrl }}css/stock-notice-modal.css?v=1" type="text/css">
         <script src="{{ $siteAssetUrl }}js/product-detail.js?v=3" type="text/javascript"></script>
 

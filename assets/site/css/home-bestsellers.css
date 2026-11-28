@@ -340,6 +340,7 @@
 }
 
 .jm-bs-card__price {
+	font-family: var(--wf-display);
 	font-size: 15px;
 	font-weight: 600;
 	color: var(--bs-lux-text);
@@ -347,12 +348,14 @@
 }
 
 .jm-bs-card__price-old {
+	font-family: var(--wf-display);
 	font-size: 12px;
 	color: #999;
 	text-decoration: line-through;
 }
 
 .jm-bs-card__sold {
+	font-family: var(--wf-display);
 	display: inline-flex;
 	align-items: center;
 	gap: 6px;

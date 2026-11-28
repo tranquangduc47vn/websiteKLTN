@@ -53,7 +53,7 @@ class SeoController extends Controller
         foreach (Catalog::query()->orderBy('id')->get(['id', 'name']) as $catalog) {
             $urls[] = Urls::category($catalog);
         }
-        foreach (Product::query()->active()->inStock()->sellable()->orderBy('id')->get(['id', 'name']) as $product) {
+        foreach (\App\Support\Catalog\ProductSubmissionGate::listingQuery()->orderBy('id')->get(['id', 'name']) as $product) {
             $urls[] = Urls::product($product);
         }
         foreach (ContentPage::query()->where('type', ContentPage::TYPE_NEWS)->orderBy('id')->get(['id', 'title']) as $post) {

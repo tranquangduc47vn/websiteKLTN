@@ -38,6 +38,30 @@
 
 	window.admConfirm = confirmModal;
 
+	window.admSuccess = function (message, onClose) {
+		var modalEl = document.getElementById('admSuccessModal');
+		if (!modalEl || !window.bootstrap || !window.bootstrap.Modal) {
+			window.alert(message);
+			if (typeof onClose === 'function') {
+				onClose();
+			}
+			return;
+		}
+		var text = modalEl.querySelector('[data-adm-success-text]');
+		if (text) {
+			text.textContent = message;
+		}
+		var modal = window.bootstrap.Modal.getOrCreateInstance(modalEl);
+		function done() {
+			modalEl.removeEventListener('hidden.bs.modal', done);
+			if (typeof onClose === 'function') {
+				onClose();
+			}
+		}
+		modalEl.addEventListener('hidden.bs.modal', done);
+		modal.show();
+	};
+
 	document.addEventListener('submit', function (event) {
 		var form = event.target;
 		if (!form || !form.getAttribute) {
@@ -50,6 +74,9 @@
 				form.setAttribute('data-adm-confirmed', '1');
 				form.submit();
 			});
+			return;
+		}
+		if (event.defaultPrevented || form.classList.contains('rc-stock-form')) {
 			return;
 		}
 		form.classList.add('is-busy');

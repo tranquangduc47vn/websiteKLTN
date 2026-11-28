@@ -417,6 +417,7 @@ CREATE TABLE `users` (
   `name` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `email` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `password_hash` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `remember_token` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `loyalty_points` int NOT NULL DEFAULT '0',
   `loyalty_lifetime_spend` decimal(15,2) NOT NULL DEFAULT '0.00',
   `loyalty_completed_orders` int unsigned NOT NULL DEFAULT '0',

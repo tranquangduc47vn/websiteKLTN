@@ -90,8 +90,13 @@ class ProductController extends Controller
         };
     }
 
-    public function create(): View
+    public function create(): View|RedirectResponse
     {
+        if (! AdminPermission::can(Auth::guard('admin')->user(), 'product.catalog_write')) {
+            return redirect()->route('admin.product-submissions.index')
+                ->with('message_fail', 'Nhân viên vui lòng tạo sản phẩm qua mục Đề xuất sản phẩm.');
+        }
+
         return view('admin.products.form', [
             'product' => null,
             'variants' => [],
@@ -105,13 +110,20 @@ class ProductController extends Controller
 
     public function store(StoreProductRequest $request): RedirectResponse
     {
+        if (! AdminPermission::can(Auth::guard('admin')->user(), 'product.catalog_write')) {
+            return redirect()->route('admin.product-submissions.index')
+                ->with('message_fail', 'Không có quyền thêm sản phẩm kèm giá tại đây.');
+        }
+
         try {
             $gallery = $request->file('list_image', []);
+            $admin = Auth::guard('admin')->user();
             $created = $this->products->create(
                 $request->validated(),
                 $request->file('image'),
                 is_array($gallery) ? $gallery : [],
-                (int) Auth::guard('admin')->id()
+                (int) Auth::guard('admin')->id(),
+                AdminPermission::can($admin, 'product.price')
             );
         } catch (RuntimeException $e) {
             return redirect()->to(url('admin/products/add'))
@@ -134,7 +146,17 @@ class ProductController extends Controller
             return redirect()->to(url('admin/products'))->with('message_fail', 'Không tồn tại sản phẩm này');
         }
         if ($request->isMethod('post')) {
+            if (! AdminPermission::can(Auth::guard('admin')->user(), 'product.catalog_write')) {
+                return redirect()->route('admin.product-submissions.index')
+                    ->with('message_fail', 'Không có quyền chỉnh sửa giá tại catalog cũ.');
+            }
+
             return $this->update(app(UpdateProductRequest::class), $product);
+        }
+
+        if (! AdminPermission::can(Auth::guard('admin')->user(), 'product.catalog_write')) {
+            return redirect()->route('admin.product-submissions.index')
+                ->with('message_fail', 'Chỉ Admin được chỉnh sửa sản phẩm (giá) tại catalog.');
         }
 
         $extraColors = $product->color ? explode(',', (string) $product->color) : [];
@@ -207,16 +229,18 @@ class ProductController extends Controller
     {
         try {
             $gallery = $request->file('list_image', []);
+            $admin = Auth::guard('admin')->user();
             $warning = $this->products->update(
                 $product,
                 $request->validated(),
                 $request->file('image'),
                 is_array($gallery) ? $gallery : [],
-                (int) Auth::guard('admin')->id()
+                (int) Auth::guard('admin')->id(),
+                AdminPermission::can($admin, 'product.price')
             );
         } catch (RuntimeException $e) {
             return redirect()->to(url('admin/products/edit/' . $product->id))
-                ->with('message_fail', 'Không cập nhật được ảnh đại diện. ' . $e->getMessage())
+                ->with('message_fail', $e->getMessage())
                 ->withInput();
         }
 
@@ -299,7 +323,7 @@ class ProductController extends Controller
         if (! $request->isMethod('post')) {
             abort(404);
         }
-        if (! AdminPermission::isStaff(Auth::guard('admin')->user())) {
+        if (! AdminPermission::can(Auth::guard('admin')->user(), 'product.price')) {
             return redirect()->to(url('admin/products'))->with('message_fail', 'Bạn không có quyền duyệt giá.');
         }
         $product = Product::query()->find($id);
@@ -317,7 +341,7 @@ class ProductController extends Controller
         if (! $request->isMethod('post')) {
             abort(404);
         }
-        if (! AdminPermission::isStaff(Auth::guard('admin')->user())) {
+        if (! AdminPermission::can(Auth::guard('admin')->user(), 'product.price')) {
             return redirect()->to(url('admin/products'))->with('message_fail', 'Bạn không có quyền từ chối giá.');
         }
         $product = Product::query()->find($id);

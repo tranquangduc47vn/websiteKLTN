@@ -52,6 +52,14 @@ class Product extends BaseModel
         'sale_price_approved_by',
         'pending_list_price',
         'pending_discount_amount',
+        'submission_status',
+        'created_by',
+        'submitted_by',
+        'submitted_at',
+        'reviewed_by',
+        'reviewed_at',
+        'rejection_reason',
+        'published_at',
         'view_count',
         'sold_count',
         'rating_total',
@@ -90,6 +98,12 @@ class Product extends BaseModel
             'sale_price_approved_by' => 'int',
             'pending_list_price' => 'decimal:2',
             'pending_discount_amount' => 'decimal:2',
+            'created_by' => 'int',
+            'submitted_by' => 'int',
+            'submitted_at' => 'datetime',
+            'reviewed_by' => 'int',
+            'reviewed_at' => 'datetime',
+            'published_at' => 'datetime',
         ];
     }
 
@@ -103,7 +117,27 @@ class Product extends BaseModel
         return $this->salePriceApproved() && $this->finalPrice() > 0;
     }
 
-    /** Có được phép bán trên storefront (status + giá đã duyệt). */
+    /**
+     * Policy B — giá hiệu lực storefront = list_price/discount (Unified), không pending_*.
+     * Cho phép bán khi đã approved hoặc đang chờ duyệt giá mới nhưng giá hiệu lực cũ còn > 0.
+     */
+    public function hasEffectiveStorefrontSalePrice(): bool
+    {
+        if ($this->finalPrice() <= 0) {
+            return false;
+        }
+
+        if (! Schema::hasColumn($this->table, 'sale_price_status')) {
+            return true;
+        }
+
+        $status = (string) ($this->attributes['sale_price_status'] ?? '');
+
+        return $status === ProductSalePriceStatus::APPROVED
+            || $status === ProductSalePriceStatus::PENDING_APPROVAL;
+    }
+
+    /** Có được phép bán trên storefront (status + giá hiệu lực). */
     public function isSellable(): bool
     {
         if ((string) ($this->attributes['status'] ?? '') !== self::STATUS_ACTIVE) {
@@ -114,7 +148,7 @@ class Product extends BaseModel
             return $this->finalPrice() > 0;
         }
 
-        return $this->hasValidApprovedSalePrice();
+        return $this->hasEffectiveStorefrontSalePrice();
     }
 
     /**
@@ -151,7 +185,10 @@ class Product extends BaseModel
         }
 
         return $query
-            ->where($table . '.sale_price_status', ProductSalePriceStatus::APPROVED)
+            ->whereIn($table . '.sale_price_status', [
+                ProductSalePriceStatus::APPROVED,
+                ProductSalePriceStatus::PENDING_APPROVAL,
+            ])
             ->whereRaw('(' . $table . '.list_price - ' . $table . '.discount_amount) > 0');
     }
 
@@ -197,6 +234,11 @@ class Product extends BaseModel
     public function orderItems(): HasMany
     {
         return $this->hasMany(OrderItem::class, 'product_id');
+    }
+
+    public function submissionHistories(): HasMany
+    {
+        return $this->hasMany(ProductSubmissionHistory::class, 'product_id')->orderByDesc('created_at');
     }
 
     public function totalStock(): int

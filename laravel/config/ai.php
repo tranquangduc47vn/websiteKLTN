@@ -12,7 +12,19 @@ return [
 
     'provider' => env('AI_PROVIDER', 'gemini'),
     'gemini_api_key' => env('GEMINI_API_KEY', ''),
-    'gemini_model' => env('GEMINI_MODEL', 'gemini-3.1-flash-lite'),
+    'gemini_model' => env('GEMINI_MODEL', 'gemini-3.5-flash-lite'),
+
+    /** null = dùng bảng alias mặc định trong GeminiModelResolver. */
+    'gemini_model_aliases' => null,
+
+    /** Thử lần lượt khi model đã chọn không gọi được (tối đa 5 lần / chuỗi resolver). */
+    'gemini_model_fallbacks' => array_values(array_filter(array_map(
+        'trim',
+        explode(',', (string) env(
+            'GEMINI_MODEL_FALLBACKS',
+            'gemini-3.5-flash-lite,gemini-2.5-flash'
+        ))
+    ))),
     'gemini_endpoint' => env('GEMINI_ENDPOINT', 'https://generativelanguage.googleapis.com/v1beta/models'),
     'gemini_discovery_endpoint' => env('GEMINI_DISCOVERY_ENDPOINT', 'https://generativelanguage.googleapis.com/v1beta/models'),
     'discovery_timeout' => (int) env('AI_DISCOVERY_TIMEOUT', 25),

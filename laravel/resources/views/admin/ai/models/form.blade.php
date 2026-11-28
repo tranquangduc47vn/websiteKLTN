@@ -4,6 +4,7 @@
 @php
 	use App\Support\Ai\AiProviderType;
 	$isEdit = $model !== null;
+	$hasStoredKey = $isEdit && ($hasStoredKey ?? trim((string) ($model->api_key_encrypted ?? '')) !== '');
 @endphp
 <link rel="stylesheet" href="{{ url('assets/admin/css/ai-model-form.css') }}?v=2">
 <nav aria-label="breadcrumb" class="admin-breadcrumb">
@@ -32,14 +33,28 @@
 			</select>
 		</div>
 		<div class="col-12 col-md-7">
-			<label for="api_key" class="form-label">API Key @if ($isEdit)<span class="text-muted small">(để trống nếu giữ key hiện tại)</span>@endif</label>
-			<div class="input-group">
-				<input type="password" name="api_key" id="api_key" class="form-control" autocomplete="new-password" @unless($isEdit) required @endunless
-					placeholder="{{ $isEdit ? '••••••••' : 'Nhập key để kiểm tra' }}">
-				<button type="button" class="btn btn-outline-secondary" id="admAiToggleKey" aria-pressed="false">Hiện</button>
-			</div>
-			@if ($isEdit)
-				<div class="form-text">Key hiện tại: {{ $model->maskedApiKey() }}</div>
+			<label class="form-label">API Key</label>
+			@if ($hasStoredKey)
+				<div class="adm-ai-key-saved rounded border bg-light px-3 py-2 mb-2">
+					<div class="d-flex flex-wrap align-items-center gap-2">
+						<span class="font-monospace adm-ai-key-mask user-select-none" aria-hidden="true">{{ $model->maskedApiKey() }}</span>
+						<span class="badge text-bg-secondary">Đã lưu trên server</span>
+					</div>
+					<p class="small text-muted mb-0 mt-1">Key không hiển thị và không thể sao chép. Lưu form mà không đổi key thì không cần nhập lại.</p>
+				</div>
+				<label class="form-check mb-2">
+					<input type="checkbox" class="form-check-input" id="admAiChangeKey" value="1">
+					<span class="form-check-label">Đổi API Key</span>
+				</label>
+				<div class="input-group" id="admAiKeyInputWrap" hidden>
+					<input type="password" name="api_key" id="api_key" class="form-control" autocomplete="new-password" placeholder="Nhập key mới">
+					<button type="button" class="btn btn-outline-secondary" id="admAiToggleKey" aria-pressed="false">Hiện</button>
+				</div>
+			@else
+				<div class="input-group">
+					<input type="password" name="api_key" id="api_key" class="form-control" autocomplete="new-password" required placeholder="Nhập key để kiểm tra">
+					<button type="button" class="btn btn-outline-secondary" id="admAiToggleKey" aria-pressed="false">Hiện</button>
+				</div>
 			@endif
 		</div>
 	</div>
@@ -89,11 +104,13 @@
 window.ADM_AI_MODEL_FORM = {
 	discoverUrl: @json(url('admin/ai-models/discover')),
 	isEdit: @json($isEdit),
+	editConfigId: @json($isEdit ? (int) $model->id : 0),
 	editProvider: @json($isEdit ? $model->provider : ''),
 	editModelId: @json($isEdit ? $model->model_id : ''),
-	editHasVerifiedModel: false,
+	editHasStoredKey: @json($hasStoredKey),
+	editHasVerifiedModel: @json($isEdit && trim((string) ($model->model_id ?? '')) !== '' && $hasStoredKey),
 	editSkipDiscoverCheck: false
 };
 </script>
-<script src="{{ url('assets/admin/js/ai-models-form.js') }}?v=2"></script>
+<script src="{{ url('assets/admin/js/ai-models-form.js') }}?v=3"></script>
 @endsection

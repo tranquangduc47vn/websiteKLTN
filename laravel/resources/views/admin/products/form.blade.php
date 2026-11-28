@@ -9,6 +9,7 @@
 	$listPrice = $product ? $product->adminDisplayListPrice() : 0;
 	$displayDisc = $product ? $product->adminDisplayDiscountAmount() : 0;
 	$discountValue = old('discount', ($product && $listPrice > 0) ? (int) round(($displayDisc / $listPrice) * 100) : '');
+	$adminDirectPrice = \App\Support\Admin\AdminPermission::can($login ?? null, 'product.price');
 	$saleStatus = $product && \Illuminate\Support\Facades\Schema::hasColumn('products', 'sale_price_status')
 		? (string) ($product->sale_price_status ?? '')
 		: '';
@@ -24,8 +25,9 @@
 	<h1 class="admin-page-title">{{ $isEdit ? 'Chỉnh sửa sản phẩm' : 'Thêm sản phẩm' }}</h1>
 	<p class="admin-page-subtitle">Thông tin, giá, ảnh, màu, size và biến thể dùng cùng quy tắc lưu hiện tại.</p>
 </div>
-<form method="post" action="{{ $action }}" enctype="multipart/form-data" class="admin-form adm-form">
+<form method="post" action="{{ $action }}" enctype="multipart/form-data" class="admin-form adm-form" data-product-price-form="1">
 	@csrf
+	<input type="hidden" name="loss_price_confirm" id="loss_price_confirm" value="{{ old('loss_price_confirm', '') }}">
 	<div class="admin-card">
 		<div class="admin-card-header"><span class="adm-section-title">Thông tin cơ bản</span></div>
 		<div class="admin-card-body">
@@ -67,7 +69,7 @@
 			<div class="row">
 				<div class="col-md-4 mb-3">
 					<label for="price" class="form-label">Giá bán chung</label>
-					<input type="text" name="price" id="price" class="form-control @error('price') is-invalid @enderror @error('price_value') is-invalid @enderror" inputmode="numeric" value="{{ old('price', $product ? (int) $product->price : '') }}">
+					<input type="text" name="price" id="price" class="form-control @error('price') is-invalid @enderror @error('price_value') is-invalid @enderror" inputmode="numeric" value="{{ old('price', $product ? (int) $listPrice : '') }}">
 					@error('price')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
 					@error('price_value')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
 				</div>
@@ -76,7 +78,7 @@
 					<input type="text" name="discount" id="discount" class="form-control" value="{{ $discountValue }}">
 					<input type="hidden" name="discount_type" value="percent">
 				</div>
-				@if ($isEdit && $saleStatus !== '')
+				@if ($isEdit && $saleStatus !== '' && ! $adminDirectPrice)
 					<div class="col-12 mb-2">
 						<span class="badge bg-secondary">Giá bán: {{ \App\Support\Catalog\ProductSalePriceStatus::label($saleStatus) }}</span>
 						@if ($saleStatus === \App\Support\Catalog\ProductSalePriceStatus::APPROVED && (float) $product->list_price > 0)
@@ -87,6 +89,10 @@
 								<span class="small text-muted ms-2">Giá đang bán vẫn là {{ number_format($product->finalPrice(), 0, ',', '.') }} đ</span>
 							@endif
 						@endif
+					</div>
+				@elseif ($isEdit && $adminDirectPrice && (float) $product->finalPrice() > 0)
+					<div class="col-12 mb-2">
+						<span class="small text-muted">Giá đang bán: <strong>{{ number_format($product->finalPrice(), 0, ',', '.') }} đ</strong> — chỉnh ô trên và bấm <strong>Cập nhật</strong> để áp dụng ngay.</span>
 					</div>
 				@endif
 				@if ($isEdit)
@@ -226,7 +232,7 @@
 							$historyOn = ($variantCostHistoryEnabled ?? false) && $historyIds !== [];
 						@endphp
 						@foreach ($variants as $variant)
-							<tr>
+							<tr data-variant-row="1" data-sku="{{ $variant->sku }}">
 								<td class="text-nowrap">
 									<code>{{ $variant->sku }}</code>
 									@if ($historyOn && in_array((int) $variant->id, $historyIds, true))
@@ -294,23 +300,13 @@
 			</div>
 		</div>
 	@endif
-	@if ($isEdit && $saleStatus === \App\Support\Catalog\ProductSalePriceStatus::PENDING_APPROVAL)
-		<div class="d-flex flex-wrap gap-2 mb-3">
-			<form method="post" action="{{ url('admin/products/approve-price/'.$product->id) }}" class="d-inline">
-				@csrf
-				<button type="submit" class="btn btn-success">Duyệt giá đề xuất</button>
-			</form>
-			<form method="post" action="{{ url('admin/products/reject-price/'.$product->id) }}" class="d-inline" onsubmit="return confirm('Từ chối đề xuất giá?');">
-				@csrf
-				<button type="submit" class="btn btn-outline-danger">Từ chối đề xuất</button>
-			</form>
-		</div>
-	@endif
+	@include('admin.products.partials.loss-price-modal')
 	<div class="d-flex flex-wrap gap-2 mb-4">
 		<button class="btn btn-primary" type="submit">{{ $isEdit ? 'Cập nhật' : 'Thêm mới' }}</button>
 		<a class="btn btn-outline-secondary" href="{{ url('admin/products') }}">Hủy</a>
 	</div>
 </form>
+<script src="{{ url('assets/admin/js/product-price.js') }}?v=2" defer></script>
 <link href="{{ url('assets/admin/css/product-ai-description.css') }}?v=1" rel="stylesheet">
 <script src="{{ url('assets/admin/vendor/ckeditor/ckeditor.js') }}"></script>
 <script>window.PRODUCT_AI_DESC = { ckeditorField: 'content' };</script>
