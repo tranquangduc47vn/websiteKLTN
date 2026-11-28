@@ -93,7 +93,7 @@ Uncommitted work from prior phases: **265 paths** (PHP, migrations, tests, asset
 
 | Check | Result |
 |-------|--------|
-| `main` vs `origin/main` | **Synced** — feature `6c07250`; remote HEAD `8902a2a` (includes this report) |
+| `main` vs `origin/main` | **Synced** — primary feature commit `6c07250`; doc-only follow-ups on `main` (run `git log -3`) |
 | Working tree | Clean after push (ignored local QA artifacts remain on disk) |
 | Remote | https://github.com/tranquangduc47vn/websiteKLTN.git @ `main` |
 
