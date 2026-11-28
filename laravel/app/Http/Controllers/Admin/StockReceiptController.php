@@ -13,13 +13,14 @@ use App\Support\Admin\AdminPermission;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 /**
  * Phiếu nhập. Port admin/Stock_receipt.
- * Form thêm gọi create_confirmed_receipt: cộng tồn ngay.
+ * Form «Nhập kho» tạo và xác nhận trong một transaction (cộng tồn + FIFO). Phiếu nháp chỉ cộng tồn khi confirm().
  */
 class StockReceiptController extends Controller
 {
@@ -75,7 +76,7 @@ class StockReceiptController extends Controller
         return $this->form(null, []);
     }
 
-    public function store(StoreReceiptRequest $request): RedirectResponse
+    public function store(StoreReceiptRequest $request): RedirectResponse|Response
     {
         $result = $this->receipts->createConfirmed(
             (int) $request->input('supplier_id'),
@@ -86,11 +87,17 @@ class StockReceiptController extends Controller
             $request->marginConfirmBases()
         );
         if ($result['ok']) {
-            return redirect()->to(url('admin/stock-receipts/view/' . $result['receipt_id']))
-                ->with('message_success', $result['message']);
+            $viewUrl = url('admin/stock-receipts/view/' . $result['receipt_id']);
+            if ($request->boolean('embed')) {
+                return response()->view('admin.receipts.embed-top-redirect', ['url' => $viewUrl]);
+            }
+
+            return redirect()->to($viewUrl)->with('message_success', $result['message']);
         }
 
-        return redirect()->to(url('admin/stock-receipts/add'))->with('message_fail', $result['message']);
+        $addUrl = url('admin/stock-receipts/add' . ($request->boolean('embed') ? '?embed=1' : ''));
+
+        return redirect()->to($addUrl)->with('message_fail', $result['message']);
     }
 
     public function update(UpdateReceiptRequest $request, int $id): RedirectResponse
@@ -332,6 +339,9 @@ class StockReceiptController extends Controller
             ];
         }
 
+        $embed = request()->boolean('embed');
+        $admin = Auth::guard('admin')->user();
+
         return view('admin.receipts.form', [
             'receipt' => $receipt,
             'items' => $items,
@@ -339,6 +349,12 @@ class StockReceiptController extends Controller
             'suppliers' => Supplier::query()->where('status', 'active')->orderBy('name')->get(),
             'catalogs' => $parents,
             'admin_header_title' => $receipt ? 'Sửa phiếu nháp' : 'Nhập kho',
+            'embed' => $embed,
+            'importerName' => $admin?->name ?? '—',
+            'receiptDateLabel' => $receipt && $receipt->receipt_date
+                ? date('d/m/Y', strtotime((string) $receipt->receipt_date))
+                : date('d/m/Y'),
+            'receiptCodeLabel' => $receipt ? (string) $receipt->receipt_code : 'Tự động khi xác nhận',
         ]);
     }
 
@@ -388,8 +404,17 @@ class StockReceiptController extends Controller
         }
         if ($q !== '') {
             $like = '%' . addcslashes($q, '%_\\') . '%';
-            $query->where(function ($inner) use ($like) {
-                $inner->where('name', 'like', $like)->orWhere('code', 'like', $like);
+            $skuProductIds = DB::table('product_variants')
+                ->where('status', 'active')
+                ->where('sku', 'like', $like)
+                ->distinct()
+                ->pluck('product_id');
+            $query->where(function ($inner) use ($like, $skuProductIds) {
+                $inner->where('name', 'like', $like)
+                    ->orWhere('code', 'like', $like);
+                if ($skuProductIds->isNotEmpty()) {
+                    $inner->orWhereIn('id', $skuProductIds);
+                }
             });
         }
         $rows = $query->offset(($page - 1) * $perPage)->limit($perPage + 1)->get(['id', 'name', 'code']);

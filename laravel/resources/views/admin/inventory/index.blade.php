@@ -22,7 +22,7 @@
 <div class="admin-page-header d-flex flex-wrap justify-content-between align-items-start gap-2">
 	<div>
 		<h1 class="admin-page-title">Tồn kho theo biến thể</h1>
-		<p class="admin-page-subtitle">Hết hàng khi tồn = 0. Sắp hết khi tồn &gt; 0 và tồn ≤ mức tối thiểu của biến thể. Còn hàng khi tồn &gt; 0.</p>
+		<p class="admin-page-subtitle">Hết hàng khi tồn = 0. Sắp hết khi tồn &gt; 0 và tồn ≤ ngưỡng tối thiểu (mặc định shop: {{ (int) config('stock.default_min_stock', 5) }}, biến thể mới nhận giá trị này). Còn hàng khi tồn &gt; 0.</p>
 	</div>
 	<div class="d-flex flex-wrap gap-2">
 		<a class="btn btn-outline-primary btn-sm" href="{{ url('admin/receipts') }}">Phiếu nhập</a>

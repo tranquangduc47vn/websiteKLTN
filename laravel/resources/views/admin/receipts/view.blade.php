@@ -6,6 +6,13 @@
 	$actorName = $isConfirmed && !empty($receipt->confirmer_name) ? $receipt->confirmer_name : ($receipt->creator_name ?? '');
 	$actorLevel = $isConfirmed && isset($receipt->confirmer_level) ? (int) $receipt->confirmer_level : (isset($receipt->creator_level) ? (int) $receipt->creator_level : -1);
 	$role = match ($actorLevel) { 0 => 'Admin', 1 => 'Mod', 2 => 'User', default => '—' };
+	$importAtRaw = $isConfirmed
+		? ($receipt->confirmed_at ?? $receipt->created_at ?? null)
+		: ($receipt->created_at ?? null);
+	$importAtLabel = $isConfirmed ? 'Ngày giờ nhập kho' : 'Ngày giờ tạo phiếu';
+	$importAtFmt = $importAtRaw
+		? \Illuminate\Support\Carbon::parse($importAtRaw)->timezone(config('app.timezone'))->format('d/m/Y H:i')
+		: '—';
 @endphp
 <nav aria-label="breadcrumb" class="admin-breadcrumb">
 	<ol class="breadcrumb mb-0">
@@ -39,6 +46,7 @@
 		<table class="table admin-table adm-kv mb-0">
 			<tbody>
 				<tr><td>Nhà cung cấp</td><td>{{ $receipt->supplier_name ?: '—' }}</td></tr>
+				<tr><td>{{ $importAtLabel }}</td><td>{{ $importAtFmt }}</td></tr>
 				<tr><td>Ghi chú</td><td>{{ $receipt->note !== '' ? $receipt->note : '—' }}</td></tr>
 				<tr><td>Tổng SL</td><td>{{ number_format((int) $receipt->total_qty) }}</td></tr>
 				<tr><td>Tổng tiền nhập</td><td>{{ number_format((float) $receipt->total_amount, 0, ',', '.') }} ₫</td></tr>
@@ -50,11 +58,12 @@
 <div class="admin-card mb-3">
 	<div class="table-responsive adm-table-wrap">
 <table class="table admin-table table-hover mb-0">
-	<thead><tr><th>Sản phẩm</th><th>Size</th><th>Màu</th><th>SL</th><th>Tổng tiền nhập</th><th>Giá vốn</th></tr></thead>
+	<thead><tr><th class="text-center" style="width:3rem">STT</th><th>Sản phẩm</th><th>Size</th><th>Màu</th><th>SL</th><th>Tổng tiền nhập</th><th>Giá vốn</th></tr></thead>
 	<tbody>
 		@foreach ($items as $item)
 			@php $line = (float) $item->subtotal > 0 ? (float) $item->subtotal : ((int) $item->qty * (float) $item->unit_cost); @endphp
 			<tr>
+				<td class="text-center text-muted">{{ $loop->iteration }}</td>
 				<td>{{ $item->product_name ?: ('#'.$item->product_id) }}</td>
 				<td>{{ $item->size }}</td>
 				<td>{{ $item->color }}</td>

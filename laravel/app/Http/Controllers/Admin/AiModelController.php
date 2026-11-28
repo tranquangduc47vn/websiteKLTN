@@ -43,8 +43,6 @@ class AiModelController extends Controller
 
         return view('admin.ai.models.index', [
             'models' => $this->geminiOnly->managerModelsQuery()->get(),
-            'bindings' => $this->models->featureBindings(),
-            'features' => AiFeature::all(),
             'providers' => AiProviderType::allowedForManager(),
             'geminiOnlyActive' => count(AiProviderType::allowedForManager()) === 1
                 && AiProviderType::allowedForManager()[0] === AiProviderType::GEMINI,

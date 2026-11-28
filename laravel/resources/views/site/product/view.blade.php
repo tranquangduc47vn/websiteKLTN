@@ -5,11 +5,21 @@
     $siteAssetUrl = \App\Support\Storefront\Shop::assetUrl("");
     $imgProduct = \App\Support\Storefront\Product::imageUrl($product->image_link);
     $pdpPriceFmt = fn ($amount) => number_format((float) $amount, 0, ",", ".") . " ₫";
-    $priceNew = (int) $product->price - (int) $product->discount;
 
     $variantStockMap = $variant_stock_map ?? [];
     $defaultColor = (string) ($default_variant_color ?? "");
     $defaultSize = (string) ($default_variant_size ?? "");
+    $initialVariantKey = trim($defaultColor) . '||' . trim($defaultSize);
+    $initialPdpRow = $variantStockMap[$initialVariantKey] ?? (count($variantStockMap) ? reset($variantStockMap) : null);
+    if ($initialPdpRow === null) {
+        $fallback = app(\App\Services\Catalog\UnifiedProductPricingService::class)->quote($product, null);
+        $initialPdpRow = [
+            'base_list_price' => (int) round($fallback['base_list_price']),
+            'final_unit_price' => (int) round($fallback['final_unit_price']),
+            'discount_percent' => (int) round($fallback['discount_percent']),
+            'has_discount' => (bool) $fallback['has_discount'],
+        ];
+    }
 
     $hasAnyStock = false;
     foreach ($variantStockMap as $row) {
@@ -154,15 +164,17 @@
                     <h1 class="style2-product-title">{{ \App\Support\Storefront\Product::displayName($product->name) }}</h1>
                     <p class="style2-sku">Mã sản phẩm: <strong>{{ $product->id }}</strong></p>
 
-                    <div class="style2-price-block">
-                        @if ((int) $product->discount > 0)
-                            @if (\App\Support\Storefront\Product::showDiscountBadge($product))
-                                <p class="style2-price-badge-line">{!! \App\Support\Storefront\Product::discountBadgeHtml($product, "jm-badge-discount jm-pdp-sale-badge") !!}</p>
-                            @endif
-                            <p class="style2-price-old-line"><del>{{ $pdpPriceFmt($product->price) }}</del></p>
-                            <p class="style2-price-current">{{ $pdpPriceFmt($priceNew) }}</p>
+                    <div class="style2-price-block" id="pdp-price-block">
+                        @if (! empty($initialPdpRow['has_discount']))
+                            <p class="style2-price-badge-line" id="pdp-price-badge-wrap">
+                                <span class="jm-badge-discount jm-pdp-sale-badge" id="pdp-discount-badge">−{{ (int) $initialPdpRow['discount_percent'] }}%</span>
+                            </p>
+                            <p class="style2-price-old-line" id="pdp-price-old-wrap"><del id="pdp-price-old">{{ $pdpPriceFmt($initialPdpRow['base_list_price']) }}</del></p>
+                            <p class="style2-price-current" id="pdp-price-current">{{ $pdpPriceFmt($initialPdpRow['final_unit_price']) }}</p>
                         @else
-                            <p class="style2-price-current">{{ $pdpPriceFmt($product->price) }}</p>
+                            <p class="style2-price-badge-line d-none" id="pdp-price-badge-wrap"><span class="jm-badge-discount jm-pdp-sale-badge" id="pdp-discount-badge"></span></p>
+                            <p class="style2-price-old-line d-none" id="pdp-price-old-wrap"><del id="pdp-price-old"></del></p>
+                            <p class="style2-price-current" id="pdp-price-current">{{ $pdpPriceFmt($initialPdpRow['final_unit_price'] ?: $initialPdpRow['base_list_price']) }}</p>
                         @endif
                     </div>
 
@@ -286,6 +298,30 @@
 
                             function hasVariantMap() { return Object.keys(variantStocks).length > 0; }
 
+                            function formatVnd(amount) {
+                                var n = parseInt(amount, 10) || 0;
+                                return n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' ₫';
+                            }
+
+                            function updatePriceDisplay(variant) {
+                                if (!variant) { return; }
+                                var base = parseInt(variant.base_list_price, 10) || 0;
+                                var finalP = parseInt(variant.final_unit_price, 10) || 0;
+                                var pct = parseInt(variant.discount_percent, 10) || 0;
+                                var hasDisc = !!variant.has_discount && pct >= 1 && base > finalP;
+                                if (hasDisc) {
+                                    $('#pdp-price-badge-wrap').removeClass('d-none');
+                                    $('#pdp-discount-badge').text('−' + pct + '%');
+                                    $('#pdp-price-old-wrap').removeClass('d-none');
+                                    $('#pdp-price-old').text(formatVnd(base));
+                                    $('#pdp-price-current').text(formatVnd(finalP));
+                                } else {
+                                    $('#pdp-price-badge-wrap').addClass('d-none');
+                                    $('#pdp-price-old-wrap').addClass('d-none');
+                                    $('#pdp-price-current').text(formatVnd(finalP || base));
+                                }
+                            }
+
                             function isSizeAvailable(color, size) {
                                 if (!hasVariantMap()) { return legacyProductStock > 0; }
                                 return (parseInt(resolveVariant(color, size).stock, 10) || 0) > 0;
@@ -329,6 +365,7 @@
                                 var variant = resolveVariant(color, size);
                                 maxStock = parseInt(variant.stock, 10) || 0;
                                 $('#input-variant-id').val(variant.id || '');
+                                updatePriceDisplay(variant);
 
                                 var currentVal = parseInt(qtyInput.val(), 10);
                                 if (isNaN(currentVal) || currentVal < 1) { currentVal = 1; }

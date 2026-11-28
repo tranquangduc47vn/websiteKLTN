@@ -863,6 +863,9 @@ class ProductController extends Controller
      */
     protected function variantStockMap(int $productId): array
     {
+        $product = Product::query()->find($productId);
+        $pricing = app(\App\Services\Catalog\UnifiedProductPricingService::class);
+
         $rows = \App\Models\ProductVariant::query()
             ->where("product_id", $productId)
             ->where("status", \App\Models\ProductVariant::STATUS_ACTIVE)
@@ -872,11 +875,21 @@ class ProductController extends Controller
 
         $map = [];
         foreach ($rows as $row) {
+            $quote = $product ? $pricing->quote($product, $row) : [
+                'base_list_price' => 0,
+                'final_unit_price' => 0,
+                'discount_percent' => 0,
+                'has_discount' => false,
+            ];
             $map[(string) $row->color . "||" . (string) $row->size] = [
                 "id" => (int) $row->id,
                 "stock" => (int) $row->stock,
                 "color" => (string) $row->color,
                 "size" => (string) $row->size,
+                "base_list_price" => (int) round((float) $quote['base_list_price']),
+                "final_unit_price" => (int) round((float) $quote['final_unit_price']),
+                "discount_percent" => (int) round((float) $quote['discount_percent']),
+                "has_discount" => (bool) $quote['has_discount'],
             ];
         }
 

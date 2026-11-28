@@ -29,19 +29,32 @@ class StoreReceiptRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'supplier_id' => ['nullable', 'integer'],
+            'supplier_id' => ['required', 'integer', 'min:1'],
             'note' => ['nullable', 'string'],
             'variant_id' => ['nullable', 'array'],
             'variant_id.*' => ['nullable', 'integer'],
             'product_id' => ['nullable', 'array'],
             'qty' => ['nullable', 'array'],
             'unit_cost' => ['nullable', 'array'],
+            'unit_cost_basis' => ['nullable', 'array'],
             'size' => ['nullable', 'array'],
             'color' => ['nullable', 'array'],
             'margin_confirm' => ['nullable', 'array'],
             'margin_confirm.*' => ['integer'],
             'margin_confirm_basis' => ['nullable', 'array'],
             'margin_confirm_basis.*' => ['numeric'],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'supplier_id.required' => 'Vui lòng chọn nhà cung cấp trước khi nhập kho.',
+            'supplier_id.integer' => 'Vui lòng chọn nhà cung cấp trước khi nhập kho.',
+            'supplier_id.min' => 'Vui lòng chọn nhà cung cấp trước khi nhập kho.',
         ];
     }
 
@@ -92,6 +105,7 @@ class StoreReceiptRequest extends FormRequest
         $colors = (array) $this->input('color', []);
         $qtys = (array) $this->input('qty', []);
         $costs = (array) $this->input('unit_cost', []);
+        $bases = (array) $this->input('unit_cost_basis', []);
         $rows = $variantIds !== [] ? $variantIds : $productIds;
         $lines = [];
 
@@ -99,6 +113,7 @@ class StoreReceiptRequest extends FormRequest
             $line = [
                 'qty' => $qtys[$i] ?? 0,
                 'unit_cost' => $costs[$i] ?? 0,
+                'unit_cost_basis' => array_key_exists($i, $bases) ? $bases[$i] : null,
             ];
             if (! empty($variantIds[$i])) {
                 $line['variant_id'] = (int) $variantIds[$i];

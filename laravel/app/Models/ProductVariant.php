@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $color_name
  * @property string $size_name
  * @property string $cost_price
+ * @property string $sale_price
  * @property int $stock
  * @property int $min_stock
  * @property string $status
@@ -35,6 +36,7 @@ class ProductVariant extends BaseModel
             'id' => 'int',
             'product_id' => 'int',
             'cost_price' => 'decimal:2',
+            'sale_price' => 'decimal:2',
             'stock' => 'int',
             'min_stock' => 'int',
         ];
@@ -63,6 +65,11 @@ class ProductVariant extends BaseModel
     public function orderItems(): HasMany
     {
         return $this->hasMany(OrderItem::class, 'variant_id');
+    }
+
+    public function costPriceHistory(): HasMany
+    {
+        return $this->hasMany(ProductVariantCostPriceHistory::class, 'product_variant_id');
     }
 
     public function scopeAvailable($query): Builder

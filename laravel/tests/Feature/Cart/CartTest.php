@@ -139,14 +139,15 @@ class CartTest extends CartTestCase
             ->assertSessionHas('store_message_success', 'Thêm vào giỏ hàng thành công');
 
         $rowid = $this->rowId($product, 'S', 'Đen');
+        $unit = $this->expectedUnitPrice($product, 'Đen', 'S');
         $expectedItem = [
             'rowid' => $rowid,
             'id' => $product->id,
             'variant_id' => $this->variantId($product, 'Đen', 'S'),
             'qty' => 2,
-            'price' => 250000.0,
+            'price' => $unit,
             'name' => $product->name,
-            'subtotal' => 500000.0,
+            'subtotal' => $unit * 2,
             'options' => ['image_link' => 'b5-test.jpg', 'size' => 'S', 'color' => 'Đen'],
         ];
         $this->assertSame([$rowid => $expectedItem], $this->sessionCart());
@@ -156,12 +157,12 @@ class CartTest extends CartTestCase
         $saved = $this->savedCart($user);
         $this->assertSame($rowid, array_key_first($saved));
         $this->assertSame(2, $saved[$rowid]['qty']);
-        $this->assertEquals(500000, $saved[$rowid]['subtotal']);
+        $this->assertEquals($unit * 2, $saved[$rowid]['subtotal']);
 
         $page = $this->get('/gio-hang')->assertOk();
         $page->assertSee('jm-cart-lux', false)
             ->assertSee('data-rowid="' . $rowid . '"', false)
-            ->assertSee('500.000 ₫')
+            ->assertSee($this->formatVnd($unit * 2))
             ->assertSee('2 sản phẩm')
             ->assertSee('jm-cart-flash jm-cart-flash--success', false)
             ->assertSee('Thêm vào giỏ hàng thành công')
@@ -172,7 +173,7 @@ class CartTest extends CartTestCase
         // Refresh: không còn flash, giỏ giữ nguyên.
         $this->get('/gio-hang')->assertOk()
             ->assertDontSee('Thêm vào giỏ hàng thành công')
-            ->assertSee('500.000 ₫');
+            ->assertSee($this->formatVnd($unit * 2));
         $this->assertSame([$rowid => $expectedItem], $this->sessionCart());
     }
 
@@ -207,7 +208,10 @@ class CartTest extends CartTestCase
         $cart = $this->sessionCart();
         $this->assertCount(2, $cart);
         $this->assertSame(3, $cart[$this->rowId($product, 'S', 'Đen')]['qty']);
-        $this->assertEquals(750000, $cart[$this->rowId($product, 'S', 'Đen')]['subtotal']);
+        $this->assertEquals(
+            $this->expectedLineSubtotal($product, 3, 'Đen', 'S'),
+            $cart[$this->rowId($product, 'S', 'Đen')]['subtotal']
+        );
         $this->assertSame(1, $cart[$this->rowId($product, 'M', 'Đen')]['qty']);
         $this->assertSame($this->variantId($product, 'Đen', 'M'), $cart[$this->rowId($product, 'M', 'Đen')]['variant_id']);
     }
@@ -299,9 +303,10 @@ class CartTest extends CartTestCase
 
         $this->addToCart($product, ['size' => 'S', 'color' => 'Đen', 'qty' => 1, 'price' => 1, 'subtotal' => 1, 'variant_id' => 999999]);
 
+        $unit = $this->expectedUnitPrice($product, 'Đen', 'S');
         $item = $this->sessionCart()[$this->rowId($product, 'S', 'Đen')];
-        $this->assertSame(250000.0, $item['price']);
-        $this->assertSame(250000.0, $item['subtotal']);
+        $this->assertSame($unit, $item['price']);
+        $this->assertSame($unit, $item['subtotal']);
         $this->assertSame($this->variantId($product, 'Đen', 'S'), $item['variant_id']);
     }
 
@@ -310,9 +315,15 @@ class CartTest extends CartTestCase
         $this->actingAs($this->makeUser(), 'web');
         $product = $this->makeProduct(['price' => 100000, 'discount' => 150000], [['Đen', 'S', 3]]);
 
-        $this->addToCart($product, ['size' => 'S', 'color' => 'Đen']);
-
-        $this->assertSame(0.0, $this->sessionCart()[$this->rowId($product, 'S', 'Đen')]['price']);
+        $this->assertSame(
+            0.0,
+            $this->expectedUnitPrice($product, 'Đen', 'S'),
+            'Giảm ≥ list → finalUnitPrice = 0 (không còn FALLBACK 1000)'
+        );
+        $this->addToCart($product, ['size' => 'S', 'color' => 'Đen'])
+            ->assertRedirect(url('/'))
+            ->assertSessionHas('store_message_fail');
+        $this->assertSame([], $this->sessionCart());
     }
 
     public function test_product_without_declared_options_respects_stock_on_repeat_add(): void
@@ -333,6 +344,7 @@ class CartTest extends CartTestCase
     {
         $this->actingAs($this->makeUser(), 'web');
         $product = $this->standardProduct();
+        $unit = $this->expectedUnitPrice($product, 'Đen', 'S');
         $this->addToCart($product, ['size' => 'S', 'color' => 'Đen', 'qty' => 1]);
         $rowid = $this->rowId($product, 'S', 'Đen');
 
@@ -342,12 +354,12 @@ class CartTest extends CartTestCase
                 'ok' => true,
                 'message' => '',
                 'total_items' => 2,
-                'total_price' => 500000,
+                'total_price' => $unit * 2,
                 'action' => 'qty',
                 'rowid' => $rowid,
                 'removed' => false,
                 'qty' => 2,
-                'subtotal' => 500000,
+                'subtotal' => $unit * 2,
                 'product_name' => $product->name,
                 'size' => 'S',
                 'color' => 'Đen',
@@ -356,7 +368,7 @@ class CartTest extends CartTestCase
             ]);
 
         $this->withHeaders(self::AJAX)->post('/gio-hang/update', ['rowid' => $rowid, 'action' => 'sub'])
-            ->assertOk()->assertJson(['ok' => true, 'qty' => 1, 'total_items' => 1, 'total_price' => 250000]);
+            ->assertOk()->assertJson(['ok' => true, 'qty' => 1, 'total_items' => 1, 'total_price' => $unit]);
 
         $this->withHeaders(self::AJAX)->post('/gio-hang/update', ['rowid' => $rowid, 'action' => 'sub'])
             ->assertOk()->assertJson(['ok' => true, 'removed' => true, 'action' => 'qty', 'total_items' => 0]);
@@ -429,6 +441,7 @@ class CartTest extends CartTestCase
     {
         $this->actingAs($this->makeUser(), 'web');
         $product = $this->standardProduct();
+        $unitM = $this->expectedUnitPrice($product, 'Đen', 'M');
         $this->addToCart($product, ['size' => 'S', 'color' => 'Đen', 'qty' => 1]);
         $old = $this->rowId($product, 'S', 'Đen');
         $new = $this->rowId($product, 'M', 'Đen');
@@ -442,7 +455,7 @@ class CartTest extends CartTestCase
                 'old_rowid' => $old,
                 'rowid' => $new,
                 'qty' => 1,
-                'subtotal' => 250000,
+                'subtotal' => $unitM,
                 'size' => 'M',
                 'color' => 'Đen',
             ]);
@@ -463,8 +476,16 @@ class CartTest extends CartTestCase
         $s = $this->rowId($product, 'S', 'Đen');
         $m = $this->rowId($product, 'M', 'Đen');
 
+        $unit = $this->expectedUnitPrice($product, 'Đen', 'M');
         $this->withHeaders(self::AJAX)->post('/gio-hang/cap-nhat-thuoc-tinh', ['rowid' => $s, 'size' => 'M', 'color' => 'Đen'])
-            ->assertOk()->assertJson(['ok' => true, 'rowid' => $m, 'old_rowid' => $s, 'qty' => 3, 'subtotal' => 750000, 'total_items' => 3]);
+            ->assertOk()->assertJson([
+                'ok' => true,
+                'rowid' => $m,
+                'old_rowid' => $s,
+                'qty' => 3,
+                'subtotal' => $unit * 3,
+                'total_items' => 3,
+            ]);
 
         $this->assertSame([$m], array_keys($this->sessionCart()));
     }
@@ -544,7 +565,7 @@ class CartTest extends CartTestCase
         // CI3 set_store_flash('fail') 2 lần cùng key: thông báo sau (tính lại giá) ghi đè thông báo trước.
         $this->get('/gio-hang')
             ->assertOk()
-            ->assertSee('600.000 ₫')
+            ->assertSee($this->formatVnd($this->expectedLineSubtotal($keep->fresh(), 2, 'Đen', 'S')))
             ->assertSee('Một số sản phẩm đã được cập nhật giá hoặc không còn khả dụng: ' . $stopped->name)
             ->assertDontSee('1 sản phẩm trong giỏ không còn bán và đã được xóa tự động.')
             ->assertDontSee($deleted->name);
@@ -552,8 +573,9 @@ class CartTest extends CartTestCase
         $cart = $this->sessionCart();
         $rowid = $this->rowId($keep, 'S', 'Đen');
         $this->assertSame([$rowid], array_keys($cart));
-        $this->assertSame(300000.0, $cart[$rowid]['price']);
-        $this->assertSame(600000.0, $cart[$rowid]['subtotal']);
+        $unit = $this->expectedUnitPrice($keep->fresh(), 'Đen', 'S');
+        $this->assertSame($unit, $cart[$rowid]['price']);
+        $this->assertSame($unit * 2, $cart[$rowid]['subtotal']);
         $this->assertArrayNotHasKey('variants', $cart[$rowid], 'Khóa hiển thị không được ghi vào session');
         // json_encode (như CI3, không JSON_PRESERVE_ZERO_FRACTION) lưu 300000.0 thành 300000.
         $this->assertEquals($cart, $this->savedCart($user));

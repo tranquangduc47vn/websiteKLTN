@@ -129,13 +129,27 @@ class StockReceiptService
                 $now = time();
                 $lines = [];
                 foreach ($items as $item) {
+                    $variant = ProductVariant::query()->find((int) $item->variant_id);
+                    if (! $variant) {
+                        return ['ok' => false, 'message' => 'Biến thể không còn tồn tại trên phiếu nháp.'];
+                    }
+                    $currentCost = round((float) $variant->cost_price, 2);
+                    $savedCost = round((float) $item->unit_cost, 2);
+                    if ($currentCost <= 0) {
+                        return ['ok' => false, 'message' => 'Biến thể ' . $variant->sku . ' chưa có giá vốn.'];
+                    }
+                    if (abs($currentCost - $savedCost) > 0.009) {
+                        return ['ok' => false, 'message' => 'Giá vốn ' . $variant->sku . ' đã thay đổi kể từ khi lập phiếu. Cập nhật phiếu nháp rồi xác nhận lại.'];
+                    }
+                    $qty = (int) $item->qty;
                     $lines[] = [
                         'variant_id' => (int) $item->variant_id,
+                        'product_id' => (int) $variant->product_id,
                         'size' => (string) $item->size_name,
                         'color' => (string) $item->color_name,
-                        'qty' => (int) $item->qty,
-                        'unit_cost' => (float) $item->unit_cost,
-                        'subtotal' => (float) $item->line_total,
+                        'qty' => $qty,
+                        'unit_cost' => $currentCost,
+                        'subtotal' => $currentCost * $qty,
                     ];
                 }
 
@@ -283,7 +297,9 @@ class StockReceiptService
         foreach ($lines as $idx => $line) {
             $variantId = (int) ($line['variant_id'] ?? 0);
             $qty = (int) ($line['qty'] ?? 0);
-            $unitCost = (float) ($line['unit_cost'] ?? 0);
+            $costBasis = array_key_exists('unit_cost_basis', $line)
+                ? (float) $line['unit_cost_basis']
+                : null;
 
             if ($variantId <= 0) {
                 $productId = (int) ($line['product_id'] ?? 0);
@@ -323,13 +339,17 @@ class StockReceiptService
 
                 continue;
             }
-            if ($unitCost < 0) {
-                $errors[] = 'Dòng ' . ($idx + 1) . ': giá nhập không được âm.';
+            $unitCost = round((float) $variant->cost_price, 2);
+            if ($unitCost <= 0) {
+                $errors[] = 'Dòng ' . ($idx + 1) . ' (' . $variant->sku . '): chưa thiết lập giá vốn tại sản phẩm.';
 
                 continue;
             }
-            if ($unitCost <= 0) {
-                $errors[] = 'Dòng ' . ($idx + 1) . ': giá nhập phải lớn hơn 0.';
+
+            if ($costBasis !== null && abs($costBasis - $unitCost) > 0.009) {
+                $errors[] = 'Dòng ' . ($idx + 1) . ' (' . $variant->sku . '): giá vốn đã thay đổi (hiển thị '
+                    . number_format($costBasis, 0, ',', '.') . ' → hiện tại '
+                    . number_format($unitCost, 0, ',', '.') . '). Tải lại phiếu và xác nhận lại.';
 
                 continue;
             }

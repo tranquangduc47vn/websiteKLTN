@@ -1,3 +1,88 @@
+.rc-create-receipt-dialog {
+	width: min(1020px, 94vw);
+	max-width: none;
+	margin: 1rem auto;
+}
+
+.rc-create-receipt-modal {
+	border: 1px solid var(--bs-border-color, #e2e8f0);
+	border-radius: 0.75rem;
+	overflow: hidden;
+}
+
+.rc-create-receipt-modal__head {
+	padding: 1rem 1.15rem 0.35rem;
+	background: linear-gradient(180deg, rgba(37, 99, 235, 0.06) 0%, transparent 100%);
+}
+
+.rc-create-receipt-modal__eyebrow {
+	font-size: 0.68rem;
+	font-weight: 700;
+	text-transform: uppercase;
+	letter-spacing: 0.06em;
+	color: var(--bs-primary, #2563eb);
+}
+
+.rc-create-receipt-modal .modal-body {
+	overflow: hidden;
+	background: var(--bs-body-bg, #fff);
+}
+
+.rc-create-receipt-frame {
+	display: block;
+	width: 100%;
+	height: min(72vh, 640px);
+	min-height: 20rem;
+	border: 0;
+	background: var(--bs-body-bg, #fff);
+}
+
+@media (max-width: 575.98px) {
+	.rc-create-receipt-dialog {
+		width: calc(100vw - 1rem);
+		margin: 0.5rem auto;
+	}
+
+	.rc-create-receipt-frame {
+		height: min(78vh, 640px);
+	}
+}
+
+.admin-embed-inner .rc-stock-form .rc-section-title {
+	font-size: 0.95rem;
+	margin-bottom: 0.65rem;
+}
+
+.admin-embed-inner .rc-stock-form .admin-card.rc-section {
+	margin-bottom: 0.65rem !important;
+}
+
+.admin-embed-inner .rc-stock-form .admin-card-body {
+	padding: 0.85rem 1rem;
+}
+
+.rc-form-actions--embed {
+	margin-bottom: 0.25rem !important;
+	padding: 0.65rem 0 0.35rem;
+	border-top: 1px solid var(--bs-border-color, #e2e8f0);
+	background: var(--bs-body-bg, #fff);
+	gap: 0.5rem !important;
+}
+
+.rc-form-actions--embed .btn {
+	font-size: 0.8125rem;
+	font-weight: 600;
+	line-height: 1.25;
+	padding: 0.45rem 1rem;
+	min-height: 2.125rem;
+	border-radius: 0.375rem;
+}
+
+.rc-form-actions--embed .btn-primary {
+	padding-left: 1.1rem;
+	padding-right: 1.1rem;
+}
+
 .rc-margin-warning-item {
 	border: 1px solid var(--bs-warning-border-subtle, #fcd34d);
 	border-radius: 0.5rem;
@@ -87,6 +172,16 @@
 #variant-picker .picker-qty,
 #variant-picker .picker-cost {
 	max-width: 100%;
+}
+
+#variant-picker .btn-picker-add {
+	min-width: 5.25rem;
+	box-sizing: border-box;
+}
+
+#variant-picker .btn-picker-add {
+	min-width: 5.25rem;
+	box-sizing: border-box;
 }
 
 .stock-badge-out {

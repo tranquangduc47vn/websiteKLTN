@@ -6,8 +6,12 @@ use App\Models\Admin;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Supplier;
+use App\Models\Transaction;
 use App\Models\User;
+use App\Services\CartSessionService;
 use App\Support\LegacyPassword;
+use App\Support\Storefront\Urls;
+use Tests\Support\SellableProductFixture;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -138,7 +142,24 @@ class InventoryTest extends AdminTestCase
         $product->refresh();
         $this->assertSame(9, (int) $variant->stock);
         $this->assertSame(9 + 2 + 0 + 20 + (21 * 3), (int) $product->quantity);
-        $movement = DB::table('stock_movements')->where('variant_id', $variant->id)->where('movement_type', 'adjust')->first();
+        $fifo = \Illuminate\Support\Facades\Schema::hasTable('inventory_cost_layers');
+        if ($fifo) {
+            $seedMove = DB::table('stock_movements')
+                ->where('variant_id', $variant->id)
+                ->where('movement_type', 'adjust')
+                ->where('note', 'B11 inventory test seed')
+                ->first();
+            $this->assertNotNull($seedMove, 'FIFO fixture phải ghi movement điều chỉnh khi seed tồn');
+            $this->assertSame(4, (int) $seedMove->qty_change);
+            $this->assertSame(0, (int) $seedMove->before_qty);
+            $this->assertSame(4, (int) $seedMove->after_qty);
+        }
+
+        $movement = DB::table('stock_movements')
+            ->where('variant_id', $variant->id)
+            ->where('movement_type', 'adjust')
+            ->where('note', 'Kiem ke B11')
+            ->first();
         $this->assertNotNull($movement);
         $this->assertSame(5, (int) $movement->qty_change);
         $this->assertSame(4, (int) $movement->before_qty);
@@ -193,6 +214,7 @@ class InventoryTest extends AdminTestCase
             'variant_id' => [$variant->id, $variant->id],
             'qty' => [2, 1],
             'unit_cost' => [12000, 12000],
+            'unit_cost_basis' => [12000, 12000],
         ])->assertSessionHas('message_success');
 
         $receipt = DB::table('stock_receipts')->where('created_by', $admin->id)->orderByDesc('id')->first();
@@ -227,7 +249,7 @@ class InventoryTest extends AdminTestCase
             'status' => 'draft',
             'note' => '',
             'total_qty' => 1,
-            'total_amount' => 5000,
+            'total_amount' => 12000,
             'receipt_date' => date('Y-m-d'),
             'created_by' => $admin->id,
             'confirmed_by' => null,
@@ -244,8 +266,8 @@ class InventoryTest extends AdminTestCase
             'size_name' => 'M',
             'color_name' => 'Đen',
             'qty' => 1,
-            'unit_cost' => 5000,
-            'line_total' => 5000,
+            'unit_cost' => 12000,
+            'line_total' => 12000,
         ]);
         $this->post('/admin/stock-receipts/confirm', ['receipt_id' => $draftId])->assertSessionHas('message_success');
         $this->assertSame(8, (int) $variant->fresh()->stock);
@@ -281,9 +303,16 @@ class InventoryTest extends AdminTestCase
         $product = $this->makeProduct('B11CHK' . Str::upper(Str::random(3)), 6, 5);
         $variant = ProductVariant::query()->where('product_id', $product->id)->first();
 
+        $stockBefore = (int) $variant->stock;
+
         $this->actingAs($buyer, 'web');
         $this->post('/gio-hang/add/' . $product->id, ['qty' => 2, 'size' => 'M', 'color' => 'Đen'])
-            ->assertRedirect();
+            ->assertRedirect(Urls::cart())
+            ->assertSessionHas('store_message_success', CartSessionService::MSG_ADDED);
+        $sessionCart = session(CartSessionService::SESSION_KEY);
+        $this->assertIsArray($sessionCart);
+        $this->assertNotEmpty($sessionCart);
+
         $this->post('/thanh-toan', [
             'name' => $buyer->name,
             'email' => $buyer->email,
@@ -293,13 +322,17 @@ class InventoryTest extends AdminTestCase
             'price' => 1,
             'subtotal' => 1,
             'total' => 1,
-        ])->assertRedirect();
+        ])->assertRedirect(Urls::cart());
 
+        $this->assertSame(1, DB::table('orders')->where('user_id', $buyer->id)->count());
         $orderId = (int) DB::table('orders')->where('user_id', $buyer->id)->orderByDesc('id')->value('id');
+        $this->assertGreaterThan(0, $orderId);
         $this->orderIds[] = $orderId;
-        $this->assertSame(4, (int) $variant->fresh()->stock);
-        $this->assertSame(4, (int) $product->fresh()->quantity);
-        $outs = DB::table('stock_movements')->where('reference_type', 'order')->where('reference_id', $orderId)->count();
+        $this->assertSame(Transaction::STATUS_NEW, (string) DB::table('orders')->where('id', $orderId)->value('status'));
+
+        $this->assertSame($stockBefore - 2, (int) $variant->fresh()->stock);
+        $this->assertSame($stockBefore - 2, (int) $product->fresh()->quantity);
+        $outs = DB::table('stock_movements')->where('reference_type', 'order')->where('reference_id', $orderId)->where('movement_type', 'out')->count();
         $this->assertSame(1, $outs);
 
         $this->post('/thanh-toan', [
@@ -313,12 +346,15 @@ class InventoryTest extends AdminTestCase
         $this->assertSame(4, (int) $variant->fresh()->stock);
 
         $this->actingAs($this->makeAdmin(Admin::ROLE_ADMIN), 'admin');
+        $inBefore = DB::table('stock_movements')->where('reference_type', 'order')->where('reference_id', $orderId)->where('movement_type', 'in')->count();
         $this->post('/admin/orders/cancel/' . $orderId, ['reason' => 'B11'])->assertSessionHas('message_success');
-        $this->assertSame(6, (int) $variant->fresh()->stock);
-        $this->assertSame(6, (int) $product->fresh()->quantity);
+        $this->assertSame($stockBefore, (int) $variant->fresh()->stock);
+        $this->assertSame($stockBefore, (int) $product->fresh()->quantity);
+        $this->assertSame($inBefore + 1, DB::table('stock_movements')->where('reference_type', 'order')->where('reference_id', $orderId)->where('movement_type', 'in')->count());
         $this->post('/admin/orders/cancel/' . $orderId, ['reason' => 'B11 lan 2']);
-        $this->assertSame(6, (int) $variant->fresh()->stock);
-        $this->assertSame('cancelled', DB::table('orders')->where('id', $orderId)->value('status'));
+        $this->assertSame($stockBefore, (int) $variant->fresh()->stock);
+        $this->assertSame($inBefore + 1, DB::table('stock_movements')->where('reference_type', 'order')->where('reference_id', $orderId)->where('movement_type', 'in')->count());
+        $this->assertSame(Transaction::STATUS_CANCELLED, (string) DB::table('orders')->where('id', $orderId)->value('status'));
     }
 
     public function test_posts_without_csrf_are_rejected(): void
@@ -339,7 +375,7 @@ class InventoryTest extends AdminTestCase
 
     private function makeProduct(string $sku, int $stock, int $min): Product
     {
-        $product = Product::query()->create([
+        $product = Product::query()->create(array_merge([
             'category_id' => (int) DB::table('categories')->orderBy('id')->value('id'),
             'name' => 'B11 Product ' . $sku,
             'content' => '',
@@ -351,7 +387,7 @@ class InventoryTest extends AdminTestCase
             'sold_count' => 0,
             'rating_total' => 0,
             'rating_count' => 0,
-        ]);
+        ], SellableProductFixture::productAttributes()));
         $this->addVariant($product, $sku, $stock, $min);
         $this->productIds[] = (int) $product->id;
 
@@ -360,15 +396,21 @@ class InventoryTest extends AdminTestCase
 
     private function addVariant(Product $product, string $sku, int $stock, int $min, string $size = 'M'): ProductVariant
     {
-        return ProductVariant::query()->create([
+        $fifo = \Illuminate\Support\Facades\Schema::hasTable('inventory_cost_layers');
+        $variant = ProductVariant::query()->create([
             'product_id' => $product->id,
             'sku' => $sku,
             'color_name' => 'Đen',
             'size_name' => $size,
-            'cost_price' => 0,
-            'stock' => $stock,
+            'cost_price' => 12000,
+            'stock' => $fifo ? 0 : $stock,
             'min_stock' => $min,
             'status' => 'active',
         ]);
+        if ($fifo && $stock > 0) {
+            app(\App\Services\InventoryService::class)->adjustStock((int) $variant->id, $stock, 'B11 inventory test seed', 0);
+        }
+
+        return $variant;
     }
 }

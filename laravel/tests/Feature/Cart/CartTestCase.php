@@ -5,8 +5,12 @@ namespace Tests\Feature\Cart;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\User;
+use App\Services\Catalog\UnifiedProductPricingService;
+use App\Services\InventoryService;
 use App\Support\LegacyPassword;
+use Tests\Support\SellableProductFixture;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Tests\LegacyMysqlTestCase;
 
@@ -91,7 +95,7 @@ abstract class CartTestCase extends LegacyMysqlTestCase
             'sold_count' => 0,
             'rating_total' => 0,
             'rating_count' => 0,
-        ], $attributes));
+        ], SellableProductFixture::productAttributes(), $attributes));
 
         if ($image !== '') {
             DB::table('product_images')->insert([
@@ -103,17 +107,22 @@ abstract class CartTestCase extends LegacyMysqlTestCase
             ]);
         }
 
+        $inventory = Schema::hasTable('inventory_cost_layers') ? app(InventoryService::class) : null;
         foreach ($variants as $i => $variant) {
-            ProductVariant::query()->create([
+            $targetStock = (int) $variant[2];
+            $row = ProductVariant::query()->create([
                 'product_id' => $product->id,
                 'sku' => 'B5T-' . $product->id . '-' . $i . '-' . Str::random(4),
                 'color_name' => $variant[0],
                 'size_name' => $variant[1],
-                'cost_price' => 0,
-                'stock' => $variant[2],
+                'cost_price' => 10000,
+                'stock' => $inventory ? 0 : $targetStock,
                 'min_stock' => 5,
                 'status' => $this->activeStatus($variant[3] ?? 'active'),
             ]);
+            if ($inventory && $targetStock > 0) {
+                $inventory->adjustStock((int) $row->id, $targetStock, 'B5 test fixture FIFO layer', 0);
+            }
         }
 
         return $product->refresh();
@@ -172,5 +181,27 @@ abstract class CartTestCase extends LegacyMysqlTestCase
     protected function addToCart(Product $product, array $input = []): \Illuminate\Testing\TestResponse
     {
         return $this->post('/gio-hang/them/' . $product->id, $input);
+    }
+
+    protected function expectedUnitPrice(Product $product, string $color = 'Đen', string $size = 'S'): float
+    {
+        $product = $product->fresh();
+        $variant = ProductVariant::query()
+            ->where('product_id', $product->id)
+            ->where('color_name', $color)
+            ->where('size_name', $size)
+            ->first();
+
+        return app(UnifiedProductPricingService::class)->finalUnitPrice($product, $variant);
+    }
+
+    protected function expectedLineSubtotal(Product $product, int $qty, string $color = 'Đen', string $size = 'S'): float
+    {
+        return $this->expectedUnitPrice($product, $color, $size) * $qty;
+    }
+
+    protected function formatVnd(float $amount): string
+    {
+        return number_format($amount, 0, ',', '.') . ' ₫';
     }
 }

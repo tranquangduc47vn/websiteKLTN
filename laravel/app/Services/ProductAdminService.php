@@ -6,6 +6,7 @@ use App\Models\Product;
 use App\Models\ProductImage;
 use App\Models\ProductVariant;
 use App\Services\Catalog\ProductSalePriceService;
+use App\Services\Catalog\VariantCostPriceHistoryService;
 use App\Support\Admin\ProductImageStore;
 use App\Support\Catalog\ProductSalePriceStatus;
 use App\Support\HtmlSanitizer;
@@ -25,6 +26,7 @@ class ProductAdminService
     public function __construct(
         private readonly ProductImageStore $images,
         private readonly ProductSalePriceService $salePrices,
+        private readonly VariantCostPriceHistoryService $variantCostHistory,
     ) {
     }
 
@@ -340,7 +342,7 @@ class ProductAdminService
                 $product->update($data);
                 $this->replaceImages((int) $product->id, $main, $list);
                 $this->syncVariants($product->id, $colors, $sizes, 0);
-                $this->saveVariantEdits($product->id, $input['variant'] ?? []);
+                $this->saveVariantEdits($product->id, $input['variant'] ?? [], $adminId);
                 $priceResult = $this->salePrices->applyAdminPriceInput(
                     $product->fresh(),
                     (float) $price,
@@ -440,7 +442,7 @@ class ProductAdminService
                     }
                     continue;
                 }
-                ProductVariant::query()->create([
+                $createVariant = [
                     'product_id' => $productId,
                     'sku' => $this->generateSku($productId, $color, $size),
                     'color_name' => $color,
@@ -449,7 +451,11 @@ class ProductAdminService
                     'stock' => 0,
                     'min_stock' => $minStock,
                     'status' => ProductVariant::STATUS_ACTIVE,
-                ]);
+                ];
+                if (Schema::hasColumn('product_variants', 'sale_price')) {
+                    $createVariant['sale_price'] = 0;
+                }
+                ProductVariant::query()->create($createVariant);
             }
         }
 
@@ -463,7 +469,7 @@ class ProductAdminService
     }
 
     /** @param  array<int|string, mixed>  $raw */
-    private function saveVariantEdits(int $productId, array $raw): void
+    private function saveVariantEdits(int $productId, array $raw, ?int $adminId = null): void
     {
         foreach ($raw as $variantId => $fields) {
             $variantId = (int) $variantId;
@@ -475,14 +481,23 @@ class ProductAdminService
                 continue;
             }
             $update = [];
+            if (isset($fields['sale_price']) && Schema::hasColumn('product_variants', 'sale_price')) {
+                $sale = self::parsePrice($fields['sale_price']);
+                if ($sale >= 0) {
+                    $update['sale_price'] = $sale;
+                }
+            }
             if (isset($fields['cost_price'])) {
                 $cost = self::parsePrice($fields['cost_price']);
                 if ($cost >= 0) {
-                    $update['cost_price'] = $cost;
+                    $oldCost = (float) $variant->cost_price;
+                    if (! $this->variantCostHistory->costsEqual($oldCost, $cost)) {
+                        $update['cost_price'] = $cost;
+                        if ($adminId !== null && $adminId > 0) {
+                            $this->variantCostHistory->append($variantId, $oldCost, $cost, $adminId);
+                        }
+                    }
                 }
-            }
-            if (isset($fields['min_stock'])) {
-                $update['min_stock'] = max(0, (int) $fields['min_stock']);
             }
             if (isset($fields['status'])) {
                 $status = (string) $fields['status'];

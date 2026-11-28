@@ -4,6 +4,7 @@ namespace Tests\Feature\Admin;
 
 use App\Models\Admin;
 use App\Models\Product;
+use App\Models\ProductVariant;
 use App\Models\Supplier;
 use App\Support\Catalog\ProductSalePriceStatus;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
@@ -47,11 +48,14 @@ class StockReceiptPhase3Test extends TestCase
         $this->assertSame(ProductSalePriceStatus::PENDING_SETUP, $product->sale_price_status);
         $this->assertEquals(0.0, $product->finalPrice());
 
+        ProductVariant::query()->where('id', $variantId)->update(['cost_price' => 150000]);
+
         $this->post('/admin/stock-receipts/add', [
             'supplier_id' => $supplier->id,
             'variant_id' => [$variantId],
             'qty' => [2],
             'unit_cost' => [150000],
+            'unit_cost_basis' => [150000],
         ])->assertRedirect();
 
         $item = DB::table('stock_receipt_items')->orderByDesc('id')->first();
@@ -67,17 +71,21 @@ class StockReceiptPhase3Test extends TestCase
         $variant = $this->seedVariant(700000, ProductSalePriceStatus::APPROVED);
 
         $this->actingAs($admin, 'admin');
+        ProductVariant::query()->where('id', $variant->id)->update(['cost_price' => 800000]);
+
         $this->post('/admin/stock-receipts/add', [
             'supplier_id' => $supplier->id,
             'variant_id' => [$variant->id],
             'qty' => [1],
             'unit_cost' => [800000],
+            'unit_cost_basis' => [800000],
         ])->assertSessionHas('message_fail');
 
         $warnings = $this->postJson('/admin/stock-receipts/preview_margin', [
             'variant_id' => [$variant->id],
             'qty' => [1],
             'unit_cost' => [800000],
+            'unit_cost_basis' => [800000],
         ])->assertOk()->json('warnings');
         $this->assertCount(1, $warnings);
         $this->assertEquals(100000, (float) $warnings[0]['diff']);
@@ -87,6 +95,7 @@ class StockReceiptPhase3Test extends TestCase
             'variant_id' => [$variant->id],
             'qty' => [1],
             'unit_cost' => [800000],
+            'unit_cost_basis' => [800000],
             'margin_confirm' => [$variant->id],
             'margin_confirm_basis' => [$variant->id => 700000],
         ])->assertSessionHas('message_success');
@@ -103,7 +112,7 @@ class StockReceiptPhase3Test extends TestCase
     {
         $admin = $this->seedAdmin();
         $supplier = $this->seedSupplier();
-        $variant = $this->seedVariant(500000, ProductSalePriceStatus::APPROVED);
+        $variant = $this->seedVariant(500000, ProductSalePriceStatus::APPROVED, 400000);
 
         $this->actingAs($admin, 'admin');
         $this->post('/admin/stock-receipts/add', [
@@ -111,6 +120,7 @@ class StockReceiptPhase3Test extends TestCase
             'variant_id' => [$variant->id],
             'qty' => [1],
             'unit_cost' => [400000],
+            'unit_cost_basis' => [400000],
         ])->assertSessionHas('message_success');
 
         $itemId = (int) DB::table('stock_receipt_items')->orderByDesc('id')->value('id');
@@ -128,22 +138,43 @@ class StockReceiptPhase3Test extends TestCase
 
         $this->actingAs($admin, 'admin');
         Product::query()->where('id', $variant->product_id)->update(['list_price' => 600000]);
+        ProductVariant::query()->where('id', $variant->id)->update(['cost_price' => 750000]);
 
         $this->post('/admin/stock-receipts/add', [
             'supplier_id' => $supplier->id,
             'variant_id' => [$variant->id],
             'qty' => [1],
             'unit_cost' => [750000],
+            'unit_cost_basis' => [750000],
             'margin_confirm' => [$variant->id],
             'margin_confirm_basis' => [$variant->id => 700000],
         ])->assertSessionHas('message_fail');
+    }
+
+    public function test_client_unit_cost_cannot_override_variant_cost(): void
+    {
+        $admin = $this->seedAdmin();
+        $supplier = $this->seedSupplier();
+        $variant = $this->seedVariant(320000, ProductSalePriceStatus::APPROVED, 320000);
+
+        $this->actingAs($admin, 'admin');
+        $this->post('/admin/stock-receipts/add', [
+            'supplier_id' => $supplier->id,
+            'variant_id' => [$variant->id],
+            'qty' => [2],
+            'unit_cost' => [999999],
+            'unit_cost_basis' => [320000],
+        ])->assertSessionHas('message_success');
+
+        $item = DB::table('stock_receipt_items')->orderByDesc('id')->first();
+        $this->assertEquals(320000, (float) $item->unit_cost);
     }
 
     public function test_pending_approval_sale_price_not_used_in_snapshot(): void
     {
         $admin = $this->seedAdmin();
         $supplier = $this->seedSupplier();
-        $variant = $this->seedVariant(500000, ProductSalePriceStatus::PENDING_APPROVAL);
+        $variant = $this->seedVariant(500000, ProductSalePriceStatus::PENDING_APPROVAL, 600000);
 
         $this->actingAs($admin, 'admin');
         $this->post('/admin/stock-receipts/add', [
@@ -151,6 +182,7 @@ class StockReceiptPhase3Test extends TestCase
             'variant_id' => [$variant->id],
             'qty' => [1],
             'unit_cost' => [600000],
+            'unit_cost_basis' => [600000],
         ])->assertSessionHas('message_success');
 
         $item = DB::table('stock_receipt_items')->orderByDesc('id')->first();
@@ -163,7 +195,7 @@ class StockReceiptPhase3Test extends TestCase
     {
         $admin = $this->seedAdmin();
         $supplier = $this->seedSupplier();
-        $variant = $this->seedVariant(500000, ProductSalePriceStatus::APPROVED);
+        $variant = $this->seedVariant(500000, ProductSalePriceStatus::APPROVED, 500000);
 
         $this->actingAs($admin, 'admin');
         $this->post('/admin/stock-receipts/add', [
@@ -171,6 +203,7 @@ class StockReceiptPhase3Test extends TestCase
             'variant_id' => [$variant->id],
             'qty' => [2],
             'unit_cost' => [500000],
+            'unit_cost_basis' => [500000],
         ])->assertSessionHas('message_success');
 
         $item = DB::table('stock_receipt_items')->orderByDesc('id')->first();
@@ -182,8 +215,8 @@ class StockReceiptPhase3Test extends TestCase
     {
         $admin = $this->seedAdmin();
         $supplier = $this->seedSupplier();
-        $low = $this->seedVariant(400000, ProductSalePriceStatus::APPROVED);
-        $high = $this->seedVariant(900000, ProductSalePriceStatus::APPROVED);
+        $low = $this->seedVariant(400000, ProductSalePriceStatus::APPROVED, 200000);
+        $high = $this->seedVariant(900000, ProductSalePriceStatus::APPROVED, 950000);
 
         $this->actingAs($admin, 'admin');
         $this->post('/admin/stock-receipts/add', [
@@ -191,6 +224,7 @@ class StockReceiptPhase3Test extends TestCase
             'variant_id' => [$low->id, $high->id],
             'qty' => [1, 1],
             'unit_cost' => [200000, 950000],
+            'unit_cost_basis' => [200000, 950000],
             'margin_confirm' => [$high->id],
             'margin_confirm_basis' => [$high->id => 900000],
         ])->assertSessionHas('message_success');
@@ -205,7 +239,7 @@ class StockReceiptPhase3Test extends TestCase
     {
         $admin = $this->seedAdmin();
         $supplier = $this->seedSupplier();
-        $variant = $this->seedVariant(600000, ProductSalePriceStatus::APPROVED);
+        $variant = $this->seedVariant(600000, ProductSalePriceStatus::APPROVED, 250000);
 
         $this->actingAs($admin, 'admin');
         $this->post('/admin/stock-receipts/add', [
@@ -213,6 +247,7 @@ class StockReceiptPhase3Test extends TestCase
             'variant_id' => [$variant->id],
             'qty' => [3],
             'unit_cost' => [250000],
+            'unit_cost_basis' => [250000],
         ])->assertSessionHas('message_success');
 
         $item = DB::table('stock_receipt_items')->orderByDesc('id')->first();
@@ -224,8 +259,8 @@ class StockReceiptPhase3Test extends TestCase
     {
         $admin = $this->seedAdmin();
         $supplier = $this->seedSupplier();
-        $first = $this->seedVariant(400000, ProductSalePriceStatus::APPROVED);
-        $second = $this->seedVariant(300000, ProductSalePriceStatus::APPROVED);
+        $first = $this->seedVariant(400000, ProductSalePriceStatus::APPROVED, 150000);
+        $second = $this->seedVariant(300000, ProductSalePriceStatus::APPROVED, 120000);
 
         $inventory = \Mockery::mock(\App\Services\InventoryService::class);
         $inventory->shouldReceive('receiveStock')
@@ -243,6 +278,7 @@ class StockReceiptPhase3Test extends TestCase
             'variant_id' => [$first->id, $second->id],
             'qty' => [1, 1],
             'unit_cost' => [150000, 120000],
+            'unit_cost_basis' => [150000, 120000],
         ])->assertSessionHas('message_fail');
 
         $this->assertSame(0, DB::table('stock_receipts')->count());
@@ -255,7 +291,7 @@ class StockReceiptPhase3Test extends TestCase
     public function test_margin_basis_rejects_stale_server_side(): void
     {
         $validator = app(\App\Services\StockReceipt\StockReceiptMarginValidator::class);
-        $variant = $this->seedVariant(500000, ProductSalePriceStatus::APPROVED);
+        $variant = $this->seedVariant(500000, ProductSalePriceStatus::APPROVED, 480000);
         Product::query()->where('id', $variant->product_id)->update(['list_price' => 450000]);
 
         $this->expectException(\RuntimeException::class);
@@ -410,7 +446,7 @@ class StockReceiptPhase3Test extends TestCase
         ]);
     }
 
-    private function seedVariant(float $listPrice, string $saleStatus): object
+    private function seedVariant(float $listPrice, string $saleStatus, float $costPrice = 0): object
     {
         $productId = DB::table('products')->insertGetId([
             'category_id' => 10,
@@ -432,7 +468,7 @@ class StockReceiptPhase3Test extends TestCase
             'sku' => 'VAR-' . Str::upper(Str::random(5)),
             'color_name' => 'Đen',
             'size_name' => 'M',
-            'cost_price' => 0,
+            'cost_price' => $costPrice > 0 ? $costPrice : $listPrice,
             'stock' => 0,
             'min_stock' => 5,
             'status' => 'active',

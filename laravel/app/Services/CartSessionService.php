@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Services\Catalog\UnifiedProductPricingService;
 use App\Models\User;
 use App\Models\UserSavedCart;
 use App\Services\Cart\CartActionResult;
@@ -234,10 +235,25 @@ class CartSessionService
         return ['size' => $size, 'color' => $color];
     }
 
-    /** Giá bán = list_price - discount_amount, không âm. */
-    public function unitPrice(Product $product): float
+    /** Giá bán một đơn vị — giá cơ sở biến thể + % giảm chung sản phẩm. */
+    public function unitPrice(Product $product, ?ProductVariant $variant = null): float
     {
-        return $product->finalPrice();
+        return app(UnifiedProductPricingService::class)->finalUnitPrice($product, $variant);
+    }
+
+    private function variantModelForPricing(Product $product, int $variantId, string $color, string $size): ?ProductVariant
+    {
+        if ($variantId > 0) {
+            $variant = ProductVariant::query()->find($variantId);
+
+            return ($variant && (int) $variant->product_id === (int) $product->id) ? $variant : null;
+        }
+
+        return ProductVariant::query()
+            ->where('product_id', $product->id)
+            ->where('color_name', $color)
+            ->where('size_name', $size)
+            ->first();
     }
 
     /**
@@ -326,7 +342,13 @@ class CartSessionService
                 continue;
             }
 
-            $price = $this->unitPrice($product);
+            $variantModel = $this->variantModelForPricing(
+                $product,
+                (int) $check['variant_id'],
+                (string) $check['color'],
+                (string) $check['size'],
+            );
+            $price = $this->unitPrice($product, $variantModel);
             $subtotal = $price * $qty;
             if (! isset($item['options']) || ! is_array($item['options'])) {
                 $item['options'] = [];
@@ -434,11 +456,18 @@ class CartSessionService
             return CartActionResult::failure(CartActionResult::OUT_OF_STOCK, $check['message'], $cart, $check, $product);
         }
 
-        $price = $this->unitPrice($product);
+        $variantModel = $this->variantModelForPricing(
+            $product,
+            (int) $check['variant_id'],
+            (string) $check['color'],
+            (string) $check['size'],
+        );
+        $price = $this->unitPrice($product, $variantModel);
 
         if (isset($cart[$rowid])) {
             $cart[$rowid]['qty'] += $qty;
             $cart[$rowid]['variant_id'] = (int) $check['variant_id'];
+            $cart[$rowid]['price'] = $price;
             $cart[$rowid]['subtotal'] = $cart[$rowid]['qty'] * $price;
             $cart[$rowid]['options']['size'] = $check['size'];
             $cart[$rowid]['options']['color'] = $check['color'];
@@ -515,11 +544,20 @@ class CartSessionService
             ], $product);
         }
 
+        $variantModel = $this->variantModelForPricing(
+            $product,
+            (int) $check['variant_id'],
+            (string) $check['color'],
+            (string) $check['size'],
+        );
+        $unit = $this->unitPrice($product, $variantModel);
+
         if (isset($cart[$newRowid])) {
             $mergedQty = $cart[$newRowid]['qty'] + $movingQty;
             $cart[$newRowid]['qty'] = $mergedQty;
             $cart[$newRowid]['variant_id'] = (int) $check['variant_id'];
-            $cart[$newRowid]['subtotal'] = $mergedQty * $cart[$newRowid]['price'];
+            $cart[$newRowid]['price'] = $unit;
+            $cart[$newRowid]['subtotal'] = $mergedQty * $unit;
             $cart[$newRowid]['options']['size'] = $check['size'];
             $cart[$newRowid]['options']['color'] = $check['color'];
             unset($cart[$rowid]);
@@ -529,6 +567,8 @@ class CartSessionService
             unset($cart[$rowid]);
             $item['rowid'] = $newRowid;
             $item['variant_id'] = (int) $check['variant_id'];
+            $item['price'] = $unit;
+            $item['subtotal'] = $movingQty * $unit;
             $item['options']['size'] = $check['size'];
             $item['options']['color'] = $check['color'];
             $cart[$newRowid] = $item;
@@ -760,7 +800,13 @@ class CartSessionService
                 continue;
             }
 
-            $price = $this->unitPrice($product);
+            $variantModel = $this->variantModelForPricing(
+                $product,
+                (int) $check['variant_id'],
+                (string) $check['color'],
+                (string) $check['size'],
+            );
+            $price = $this->unitPrice($product, $variantModel);
             $subtotal = $price * $qty;
 
             if (! isset($item['options']) || ! is_array($item['options'])) {

@@ -206,7 +206,8 @@ class Product extends BaseModel
 
     public function finalPrice(): float
     {
-        return max(0.0, round((float) $this->list_price - (float) $this->discount_amount, 2));
+        return app(\App\Services\Catalog\UnifiedProductPricingService::class)
+            ->finalUnitPrice($this, null);
     }
 
     public function primaryImagePath(): string

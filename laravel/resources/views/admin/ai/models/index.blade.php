@@ -2,7 +2,6 @@
 
 @section('content')
 @php
-	use App\Support\Ai\AiFeature;
 	use App\Support\Ai\AiProviderType;
 @endphp
 <link href="{{ url('assets/admin/css/ai-model-guide.css') }}?v=1" rel="stylesheet">
@@ -15,7 +14,7 @@
 <div class="admin-page-header d-flex flex-wrap align-items-center justify-content-between gap-2">
 	<div>
 		<h1 class="admin-page-title">Quản lý AI Model</h1>
-		<p class="admin-page-subtitle">Chỉ Google Gemini — cấu hình Model ID, API Key và gán model theo tính năng.</p>
+		<p class="admin-page-subtitle">Chỉ Google Gemini — cấu hình Model ID, API Key và model mặc định.</p>
 	</div>
 	<div class="d-flex flex-wrap gap-2">
 		<button type="button" class="btn btn-outline-secondary btn-sm adm-ai-guide-open" data-bs-toggle="offcanvas" data-bs-target="#admAiModelSetupGuide" aria-controls="admAiModelSetupGuide">
@@ -86,28 +85,6 @@
 				</tbody>
 			</table>
 		</div>
-	</div>
-</div>
-
-<div class="admin-card">
-	<div class="admin-card-header"><span class="adm-section-title">Gán model theo tính năng</span></div>
-	<div class="admin-card-body">
-		<form method="post" action="{{ url('admin/ai-models/bindings') }}" class="adm-form">@csrf
-			@foreach ($features as $feature)
-				<div class="mb-3">
-					<label class="form-label" for="feature_{{ $feature }}">{{ AiFeature::label($feature) }}</label>
-					<select name="feature_{{ $feature }}" id="feature_{{ $feature }}" class="form-select">
-						<option value="0">— Dùng model mặc định —</option>
-						@foreach ($models as $row)
-							@if ($row->is_active)
-								<option value="{{ $row->id }}" @selected(($bindings[$feature] ?? null) === (int) $row->id)>{{ $row->name }} ({{ $row->provider }})</option>
-							@endif
-						@endforeach
-					</select>
-				</div>
-			@endforeach
-			<button type="submit" class="btn btn-primary">Lưu gán tính năng</button>
-		</form>
 	</div>
 </div>
 

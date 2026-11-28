@@ -52,6 +52,9 @@
 			});
 			return;
 		}
+		if (event.defaultPrevented || form.classList.contains('rc-stock-form')) {
+			return;
+		}
 		form.classList.add('is-busy');
 	});
 

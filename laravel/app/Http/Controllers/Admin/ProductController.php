@@ -7,8 +7,10 @@ use App\Http\Requests\Admin\GenerateProductDescriptionRequest;
 use App\Http\Requests\Admin\StoreProductRequest;
 use App\Http\Requests\Admin\UpdateProductRequest;
 use App\Models\Product;
+use App\Models\ProductVariant;
 use App\Services\Ai\ProductDescriptionService;
 use App\Services\Catalog\ProductSalePriceService;
+use App\Services\Catalog\VariantCostPriceHistoryService;
 use App\Services\ProductAdminService;
 use App\Support\Catalog\ProductSalePriceStatus;
 use App\Support\Admin\AdminPermission;
@@ -30,6 +32,7 @@ class ProductController extends Controller
         private readonly ProductAdminService $products,
         private readonly ProductDescriptionService $productDescriptions,
         private readonly ProductSalePriceService $salePrices,
+        private readonly VariantCostPriceHistoryService $variantCostHistory,
     ) {}
 
     public function generateDescription(GenerateProductDescriptionRequest $request): JsonResponse
@@ -82,6 +85,7 @@ class ProductController extends Controller
             'bulk_del' => $this->bulkDestroy($request),
             'approve-price' => $this->approvePrice($request, (int) ($parts[1] ?? 0)),
             'reject-price' => $this->rejectPrice($request, (int) ($parts[1] ?? 0)),
+            'variant-cost-history' => $this->variantCostHistory($request, (int) ($parts[1] ?? 0)),
             default => abort(404),
         };
     }
@@ -95,6 +99,7 @@ class ProductController extends Controller
             'colors' => $this->products->colors(),
             'sizes' => $this->products->sizes(),
             'admin_header_title' => 'Thêm sản phẩm',
+            'variantSalePriceEnabled' => \App\Services\Catalog\UnifiedProductPricingService::variantSaleColumnReady(),
         ]);
     }
 
@@ -135,14 +140,67 @@ class ProductController extends Controller
         $extraColors = $product->color ? explode(',', (string) $product->color) : [];
         $extraSizes = $product->size ? explode(',', (string) $product->size) : [];
 
+        $variants = $product->variants()->orderBy('color_name')->orderBy('size_name')->get();
+
         return view('admin.products.form', [
             'product' => $product,
-            'variants' => $product->variants()->orderBy('color_name')->orderBy('size_name')->get(),
+            'variants' => $variants,
             'catalog' => $this->products->catalogTree(),
             'colors' => $this->products->colors($extraColors),
             'sizes' => $this->products->sizes($extraSizes),
             'admin_header_title' => 'Chỉnh sửa sản phẩm',
+            'variantCostHistoryEnabled' => VariantCostPriceHistoryService::tableReady(),
+            'variantCostHistoryIds' => $this->variantCostHistory->variantIdsWithHistory(
+                $variants->pluck('id')->map(static fn ($id) => (int) $id)->all()
+            ),
+            'variantSalePriceEnabled' => \App\Services\Catalog\UnifiedProductPricingService::variantSaleColumnReady(),
         ]);
+    }
+
+    public function variantCostHistory(Request $request, int $variantId): JsonResponse
+    {
+        if (! $request->isMethod('get')) {
+            abort(405);
+        }
+
+        $admin = Auth::guard('admin')->user();
+        if (! AdminPermission::can($admin, 'product.manage')) {
+            return response()->json(array_merge([
+                'ok' => false,
+                'message' => 'Không có quyền xem lịch sử giá vốn.',
+            ], Csrf::jsonMeta()), 403);
+        }
+
+        $variant = ProductVariant::query()->find($variantId);
+        if (! $variant) {
+            return response()->json(array_merge([
+                'ok' => false,
+                'message' => 'Không tìm thấy biến thể.',
+            ], Csrf::jsonMeta()), 404);
+        }
+
+        $rows = $this->variantCostHistory->listForVariant($variantId);
+        $current = round((float) $variant->cost_price, 2);
+
+        $entries = $rows->values()->map(static function ($row, int $index) use ($current) {
+            $new = round((float) $row->new_cost_price, 2);
+
+            return [
+                'old_cost_price' => (float) $row->old_cost_price,
+                'new_cost_price' => $new,
+                'is_current' => $index === 0 && abs($new - $current) < 0.005,
+                'changed_at' => $row->created_at?->format('d/m/Y H:i') ?? '—',
+                'changed_by' => (string) ($row->admin?->name ?? '—'),
+            ];
+        })->all();
+
+        return response()->json(array_merge([
+            'ok' => true,
+            'variant_id' => $variantId,
+            'sku' => (string) $variant->sku,
+            'current_cost_price' => $current,
+            'entries' => $entries,
+        ], Csrf::jsonMeta()));
     }
 
     public function update(UpdateProductRequest $request, Product $product): RedirectResponse

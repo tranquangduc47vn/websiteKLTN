@@ -395,6 +395,14 @@
 	font-weight: 700;
 }
 
+.admin-nav-section:first-of-type {
+	padding-top: 0.55rem;
+}
+
+.admin-nav-group + .admin-nav-section {
+	margin-top: 0.35rem;
+}
+
 .admin-nav-group {
 	margin-bottom: 0.12rem;
 }

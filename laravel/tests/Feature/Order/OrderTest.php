@@ -102,13 +102,16 @@ class OrderTest extends OrderTestCase
             'stock' => 999,
         ])->assertRedirect(url('gio-hang'));
 
+        $unit = $this->expectedUnitPrice($product->refresh(), 'Đen', 'S');
+        $lineTotal = (int) ($unit * 2);
+
         $txId = $this->lastTransactionId($user);
         $tx = DB::table('orders')->where('id', $txId)->first();
         $this->assertNotNull($tx);
         $this->assertSame('cod', DB::table('payments')->where('order_id', $txId)->value('method'));
         $this->assertSame('pending', $tx->status);
         $this->assertSame($user->id, (int) $tx->user_id);
-        $this->assertEquals(500000, (float) $tx->total);
+        $this->assertEquals($lineTotal, (float) $tx->total);
         $this->assertTrue($tx->voucher_code === null || $tx->voucher_code === '');
         $this->assertSame(0, (int) $tx->discount_amount);
         $this->assertSame('Ghi chú B6', $tx->note);
@@ -119,7 +122,7 @@ class OrderTest extends OrderTestCase
         $this->assertSame(2, (int) $line->qty);
         $this->assertSame('S', $line->size_name);
         $this->assertSame('Đen', $line->color_name);
-        $this->assertEquals(500000, (float) $line->line_subtotal);
+        $this->assertEquals($unit * 2, (float) $line->line_subtotal);
 
         $this->assertSame($stockBefore - 2, $this->variantStock($variantId));
         $this->assertSame(4, (int) DB::table('product_variants')->where('product_id', $product->id)->where('status', 'active')->sum('stock'));
@@ -186,19 +189,23 @@ class OrderTest extends OrderTestCase
         $this->withHeaders(self::AJAX)->post('/thanh-toan/apply_voucher', ['voucher_code' => $min->code])
             ->assertJsonPath('ok', false);
 
+        $subtotal = (int) $this->expectedUnitPrice($product->fresh(), 'Đen', 'S');
+        $discount = (int) round($subtotal * 10 / 100);
+        $final = $subtotal - $discount;
+
         $ok = $this->makeVoucher(['discount_type' => 'percent', 'discount_value' => 10]);
         $this->withHeaders(self::AJAX)->post('/thanh-toan/apply_voucher', ['voucher_code' => $ok->code])
             ->assertJsonPath('ok', true)
-            ->assertJsonPath('discount', 25000)
-            ->assertJsonPath('final', 225000);
+            ->assertJsonPath('discount', $discount)
+            ->assertJsonPath('final', $final);
 
         $this->post('/thanh-toan', $this->checkoutPayload($user, ['voucher_code' => $ok->code]))
             ->assertRedirect(url('gio-hang'));
 
         $tx = DB::table('orders')->where('user_id', $user->id)->orderByDesc('id')->first();
         $this->assertSame($ok->code, $tx->voucher_code);
-        $this->assertSame(25000, (int) $tx->discount_amount);
-        $this->assertEquals(225000, (float) $tx->total);
+        $this->assertSame($discount, (int) $tx->discount_amount);
+        $this->assertEquals($final, (float) $tx->total);
         $this->assertSame(1, (int) DB::table('vouchers')->where('id', $ok->id)->value('used_count'));
         $this->assertSame(1, DB::table('voucher_uses')->where('order_id', $tx->id)->count());
     }

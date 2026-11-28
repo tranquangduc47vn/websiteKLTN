@@ -57,9 +57,16 @@
 	<div class="admin-card">
 		<div class="admin-card-header"><span class="adm-section-title">Giá và trạng thái bán</span></div>
 		<div class="admin-card-body">
+			@php
+				$commonList = $isEdit ? (float) $product->adminDisplayListPrice() : 0;
+				$discPct = ($commonList > 0 && $isEdit)
+					? (int) round(((float) $product->adminDisplayDiscountAmount() / $commonList) * 100)
+					: (int) ($discountValue !== '' ? $discountValue : 0);
+				$commonFinal = $commonList > 0 ? (int) round($commonList * (1 - min(100, max(0, $discPct)) / 100)) : 0;
+			@endphp
 			<div class="row">
 				<div class="col-md-4 mb-3">
-					<label for="price" class="form-label">Giá bán</label>
+					<label for="price" class="form-label">Giá bán chung</label>
 					<input type="text" name="price" id="price" class="form-control @error('price') is-invalid @enderror @error('price_value') is-invalid @enderror" inputmode="numeric" value="{{ old('price', $product ? (int) $product->price : '') }}">
 					@error('price')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
 					@error('price_value')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
@@ -91,6 +98,14 @@
 						</select>
 					</div>
 				@endif
+				<div class="col-12">
+					<p class="small text-muted mb-0">
+						@if ($isEdit && $commonList > 0)
+							Giá sau giảm tham khảo (chung, chưa có giá riêng biến thể): <strong>{{ number_format($commonFinal, 0, ',', '.') }} ₫</strong>.
+						@endif
+						Mức giảm giá (%) áp dụng cho <strong>mọi biến thể</strong>, kể cả biến thể có giá bán riêng.
+					</p>
+				</div>
 			</div>
 		</div>
 	</div>
@@ -192,21 +207,49 @@
 		</div>
 	</div>
 	@if ($isEdit && $variants->isNotEmpty())
+		@if (! ($variantSalePriceEnabled ?? \App\Services\Catalog\UnifiedProductPricingService::variantSaleColumnReady()))
+			<div class="alert alert-warning py-2 small">
+				Chưa có cột <code>sale_price</code> trên database — giá bán riêng biến thể <strong>không được lưu</strong> cho đến khi chạy migration <code>2026_11_28_160000_add_sale_price_to_product_variants</code>.
+			</div>
+		@endif
 		<div class="admin-card">
-			<div class="admin-card-header"><span class="adm-section-title">Biến thể</span></div>
+			<div class="admin-card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+				<span class="adm-section-title">Biến thể</span>
+				<span class="small text-muted fw-normal">Ngưỡng «sắp hết» mặc định shop: <strong>{{ (int) config('stock.default_min_stock', 5) }}</strong> (cấu hình <code>STOCK_DEFAULT_MIN</code>)</span>
+			</div>
 			<div class="table-responsive adm-table-wrap">
 				<table class="table admin-table table-sm mb-0">
-					<thead><tr><th>SKU</th><th>Màu</th><th>Size</th><th>Giá</th><th>Giá vốn</th><th>Tồn</th><th>Tồn tối thiểu</th><th>Bán</th></tr></thead>
+					<thead><tr><th>SKU</th><th>Màu</th><th>Size</th><th>Giá bán riêng</th><th>Giá vốn</th><th>Tồn</th><th>Bán</th></tr></thead>
 					<tbody>
+						@php
+							$historyIds = $variantCostHistoryIds ?? [];
+							$historyOn = ($variantCostHistoryEnabled ?? false) && $historyIds !== [];
+						@endphp
 						@foreach ($variants as $variant)
 							<tr>
-								<td><code>{{ $variant->sku }}</code></td>
+								<td class="text-nowrap">
+									<code>{{ $variant->sku }}</code>
+									@if ($historyOn && in_array((int) $variant->id, $historyIds, true))
+										<button type="button"
+											class="btn btn-link btn-sm p-0 ms-1 align-baseline rc-variant-cost-history-btn"
+											data-variant-id="{{ $variant->id }}"
+											data-sku="{{ $variant->sku }}"
+											title="Xem lịch sử giá vốn"
+											aria-label="Xem lịch sử giá vốn cho {{ $variant->sku }}">
+											<i class="fa-solid fa-circle-info text-primary" aria-hidden="true"></i>
+										</button>
+									@endif
+								</td>
 								<td>{{ $variant->color }}</td>
 								<td>{{ $variant->size }}</td>
-								<td><input class="form-control form-control-sm" name="variant[{{ $variant->id }}][price]" value="{{ (int) $variant->price }}"></td>
+								@php
+									$variantSale = \Illuminate\Support\Facades\Schema::hasColumn('product_variants', 'sale_price')
+										? (int) $variant->sale_price
+										: 0;
+								@endphp
+								<td><input class="form-control form-control-sm" name="variant[{{ $variant->id }}][sale_price]" value="{{ $variantSale }}" title="0 = dùng giá bán chung"></td>
 								<td><input class="form-control form-control-sm" name="variant[{{ $variant->id }}][cost_price]" value="{{ (int) $variant->cost_price }}"></td>
 								<td>{{ (int) $variant->stock }}</td>
-								<td><input class="form-control form-control-sm" type="number" min="0" name="variant[{{ $variant->id }}][min_stock]" value="{{ (int) $variant->min_stock }}"></td>
 								<td>
 									<select class="form-select form-select-sm" name="variant[{{ $variant->id }}][status]">
 										<option value="1" @selected((string) $variant->status === 'active')>Bán</option>
@@ -217,6 +260,37 @@
 						@endforeach
 					</tbody>
 				</table>
+				<p class="small text-muted px-3 py-2 mb-0 border-top">Để <strong>giá bán riêng = 0</strong> nếu muốn dùng giá bán chung. Giảm giá của sản phẩm áp dụng cho tất cả biến thể.</p>
+			</div>
+		</div>
+	@endif
+	@if ($isEdit && ($variantCostHistoryEnabled ?? false))
+		<div class="modal fade" id="rcVariantCostHistoryModal" tabindex="-1" aria-labelledby="rcVariantCostHistoryModalLabel" aria-hidden="true">
+			<div class="modal-dialog modal-dialog-centered modal-lg">
+				<div class="modal-content">
+					<div class="modal-header py-2">
+						<h5 class="modal-title fs-6" id="rcVariantCostHistoryModalLabel">Lịch sử giá vốn</h5>
+						<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+					</div>
+					<div class="modal-body py-3">
+						<p class="mb-2 small text-muted mb-0" id="rcVariantCostHistorySku"></p>
+						<div class="alert alert-light border py-2 px-3 mb-3" id="rcVariantCostHistoryCurrent" role="status"></div>
+						<div class="table-responsive">
+							<table class="table table-sm table-striped mb-0">
+								<thead>
+									<tr>
+										<th>Giá vốn cũ</th>
+										<th>Giá vốn mới</th>
+										<th>Thời gian</th>
+										<th>Người thực hiện</th>
+									</tr>
+								</thead>
+								<tbody id="rcVariantCostHistoryBody"></tbody>
+							</table>
+						</div>
+						<p class="small text-danger mb-0 d-none" id="rcVariantCostHistoryError"></p>
+					</div>
+				</div>
 			</div>
 		</div>
 	@endif
@@ -241,5 +315,58 @@
 <script src="{{ url('assets/admin/vendor/ckeditor/ckeditor.js') }}"></script>
 <script>window.PRODUCT_AI_DESC = { ckeditorField: 'content' };</script>
 <script src="{{ url('assets/admin/js/product-ai-description.js') }}?v=3" defer></script>
+@if ($isEdit && ($variantCostHistoryEnabled ?? false))
+<script>
+(function () {
+	var modalEl = document.getElementById('rcVariantCostHistoryModal');
+	if (!modalEl) return;
+	var modal = typeof bootstrap !== 'undefined' ? new bootstrap.Modal(modalEl) : null;
+	var bodyEl = document.getElementById('rcVariantCostHistoryBody');
+	var skuEl = document.getElementById('rcVariantCostHistorySku');
+	var currentEl = document.getElementById('rcVariantCostHistoryCurrent');
+	var errEl = document.getElementById('rcVariantCostHistoryError');
+	var titleEl = document.getElementById('rcVariantCostHistoryModalLabel');
+	var fmt = function (n) {
+		return new Intl.NumberFormat('vi-VN').format(Math.round(n));
+	};
+	document.querySelectorAll('.rc-variant-cost-history-btn').forEach(function (btn) {
+		btn.addEventListener('click', function () {
+			var id = btn.getAttribute('data-variant-id');
+			var sku = btn.getAttribute('data-sku') || '';
+			if (!id || !modal) return;
+			titleEl.textContent = 'Lịch sử giá vốn';
+			skuEl.textContent = 'SKU: ' + sku;
+			currentEl.textContent = 'Đang tải…';
+			bodyEl.innerHTML = '';
+			errEl.classList.add('d-none');
+			modal.show();
+			fetch('{{ url('admin/products/variant-cost-history') }}/' + id, {
+				headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+			}).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+				.then(function (res) {
+					if (!res.ok || !res.j.ok) {
+						throw new Error((res.j && res.j.message) ? res.j.message : 'Không tải được lịch sử.');
+					}
+					var d = res.j;
+					currentEl.innerHTML = '<strong>Giá vốn hiện tại:</strong> ' + fmt(d.current_cost_price) + ' ₫';
+					currentEl.className = 'alert alert-primary py-2 px-3 mb-3';
+					var html = '';
+					(d.entries || []).forEach(function (row) {
+						var trClass = row.is_current ? ' class="table-primary fw-semibold"' : '';
+						html += '<tr' + trClass + '><td>' + fmt(row.old_cost_price) + '</td><td>' + fmt(row.new_cost_price) + '</td><td>' + row.changed_at + '</td><td>' + row.changed_by + '</td></tr>';
+					});
+					bodyEl.innerHTML = html || '<tr><td colspan="4" class="text-muted">Chưa có lịch sử.</td></tr>';
+				})
+				.catch(function (e) {
+					currentEl.textContent = '';
+					currentEl.className = 'alert alert-light border py-2 px-3 mb-3 d-none';
+					errEl.textContent = e.message || 'Lỗi tải lịch sử.';
+					errEl.classList.remove('d-none');
+				});
+		});
+	});
+})();
+</script>
+@endif
 <script>if (window.CKEDITOR) { CKEDITOR.replace('content'); }</script>
 @endsection
