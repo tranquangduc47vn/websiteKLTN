@@ -554,10 +554,12 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::match(['get', 'post'], 'stock-inventory/{path}', [\App\Http\Controllers\Admin\InventoryController::class, 'handlePath'])
             ->where('path', '.*')->name('stock-inventory.path');
 
-        // Khách hàng
-        Route::get('users', [\App\Http\Controllers\Admin\UserController::class, 'index'])->name('users.index');
-        Route::match(['get', 'post'], 'users/{path}', [\App\Http\Controllers\Admin\UserController::class, 'handlePath'])
-            ->where('path', '.*')->name('users.path');
+        // Khách hàng — staff theo sidebar; User không xem PII / không thao tác đơn qua users.
+        Route::middleware('admin.permission:users.manage')->group(function () {
+            Route::get('users', [\App\Http\Controllers\Admin\UserController::class, 'index'])->name('users.index');
+            Route::match(['get', 'post'], 'users/{path}', [\App\Http\Controllers\Admin\UserController::class, 'handlePath'])
+                ->where('path', '.*')->name('users.path');
+        });
 
         // Đơn hàng (controller cũ: transaction)
         Route::middleware('admin.permission:order.manage')->group(function () {
@@ -569,42 +571,52 @@ Route::prefix('admin')->name('admin.')->group(function () {
             Route::get('report', [\App\Http\Controllers\Admin\ReportController::class, 'index'])->name('report.index');
         });
 
-        // Bài viết (controller cũ: news) — /admin/posts
-        Route::get('posts', [\App\Http\Controllers\Admin\NewsController::class, 'index'])->name('posts.index');
-        Route::match(['get', 'post'], 'posts/{path}', [\App\Http\Controllers\Admin\NewsController::class, 'handlePath'])
-            ->where('path', '.*')->name('posts.path');
+        // CMS — content.manage = Admin + Mod, khớp sidebar.
+        Route::middleware('admin.permission:content.manage')->group(function () {
+            Route::get('posts', [\App\Http\Controllers\Admin\NewsController::class, 'index'])->name('posts.index');
+            Route::match(['get', 'post'], 'posts/{path}', [\App\Http\Controllers\Admin\NewsController::class, 'handlePath'])
+                ->where('path', '.*')->name('posts.path');
 
-        // Legacy 301: /admin/news -> /admin/posts
-        Route::match(['get', 'post'], 'news', [\App\Http\Controllers\Storefront\LegacyController::class, 'adminPosts'])
-            ->name('legacy.news');
-        Route::match(['get', 'post'], 'news/{path}', [\App\Http\Controllers\Storefront\LegacyController::class, 'adminPosts'])
-            ->where('path', '.*')->name('legacy.news.path');
+            Route::match(['get', 'post'], 'news', [\App\Http\Controllers\Storefront\LegacyController::class, 'adminPosts'])
+                ->name('legacy.news');
+            Route::match(['get', 'post'], 'news/{path}', [\App\Http\Controllers\Storefront\LegacyController::class, 'adminPosts'])
+                ->where('path', '.*')->name('legacy.news.path');
 
-        // Trang nội dung tĩnh — hỗ trợ cả /admin/page và /admin/pages
-        Route::get('page', [\App\Http\Controllers\Admin\PagesController::class, 'index'])->name('page.index');
-        Route::match(['get', 'post'], 'page/add', [\App\Http\Controllers\Admin\PagesController::class, 'add'])->name('page.add');
-        Route::match(['get', 'post'], 'page/edit/{id}', [\App\Http\Controllers\Admin\PagesController::class, 'edit'])
-            ->whereNumber('id')->name('page.edit');
-        Route::get('pages', [\App\Http\Controllers\Admin\PagesController::class, 'index'])->name('pages.index');
-        Route::match(['get', 'post'], 'pages/add', [\App\Http\Controllers\Admin\PagesController::class, 'add'])->name('pages.add');
-        Route::match(['get', 'post'], 'pages/edit/{id}', [\App\Http\Controllers\Admin\PagesController::class, 'edit'])
-            ->whereNumber('id')->name('pages.edit');
+            Route::get('page', [\App\Http\Controllers\Admin\PagesController::class, 'index'])->name('page.index');
+            Route::match(['get', 'post'], 'page/add', [\App\Http\Controllers\Admin\PagesController::class, 'add'])->name('page.add');
+            Route::match(['get', 'post'], 'page/edit/{id}', [\App\Http\Controllers\Admin\PagesController::class, 'edit'])
+                ->whereNumber('id')->name('page.edit');
+            Route::get('pages', [\App\Http\Controllers\Admin\PagesController::class, 'index'])->name('pages.index');
+            Route::match(['get', 'post'], 'pages/add', [\App\Http\Controllers\Admin\PagesController::class, 'add'])->name('pages.add');
+            Route::match(['get', 'post'], 'pages/edit/{id}', [\App\Http\Controllers\Admin\PagesController::class, 'edit'])
+                ->whereNumber('id')->name('pages.edit');
 
-        // Cửa hàng
-        Route::get('store', [\App\Http\Controllers\Admin\StoreController::class, 'index'])->name('store.index');
-        Route::match(['get', 'post'], 'store/add', [\App\Http\Controllers\Admin\StoreController::class, 'add'])->name('store.add');
-        Route::match(['get', 'post'], 'store/edit/{id}', [\App\Http\Controllers\Admin\StoreController::class, 'edit'])
-            ->whereNumber('id')->name('store.edit');
-        Route::match(['get', 'post'], 'store/delete/{id}', [\App\Http\Controllers\Admin\StoreController::class, 'delete'])
-            ->whereNumber('id')->name('store.delete');
+            Route::get('store', [\App\Http\Controllers\Admin\StoreController::class, 'index'])->name('store.index');
+            Route::match(['get', 'post'], 'store/add', [\App\Http\Controllers\Admin\StoreController::class, 'add'])->name('store.add');
+            Route::match(['get', 'post'], 'store/edit/{id}', [\App\Http\Controllers\Admin\StoreController::class, 'edit'])
+                ->whereNumber('id')->name('store.edit');
+            Route::match(['get', 'post'], 'store/delete/{id}', [\App\Http\Controllers\Admin\StoreController::class, 'delete'])
+                ->whereNumber('id')->name('store.delete');
 
-        // Tuyển dụng
-        Route::get('tuyendung', [\App\Http\Controllers\Admin\TuyendungController::class, 'index'])->name('tuyendung.index');
-        Route::match(['get', 'post'], 'tuyendung/add', [\App\Http\Controllers\Admin\TuyendungController::class, 'add'])->name('tuyendung.add');
-        Route::match(['get', 'post'], 'tuyendung/edit/{id}', [\App\Http\Controllers\Admin\TuyendungController::class, 'edit'])
-            ->whereNumber('id')->name('tuyendung.edit');
-        Route::match(['get', 'post'], 'tuyendung/delete/{id}', [\App\Http\Controllers\Admin\TuyendungController::class, 'delete'])
-            ->whereNumber('id')->name('tuyendung.delete');
+            Route::get('tuyendung', [\App\Http\Controllers\Admin\TuyendungController::class, 'index'])->name('tuyendung.index');
+            Route::match(['get', 'post'], 'tuyendung/add', [\App\Http\Controllers\Admin\TuyendungController::class, 'add'])->name('tuyendung.add');
+            Route::match(['get', 'post'], 'tuyendung/edit/{id}', [\App\Http\Controllers\Admin\TuyendungController::class, 'edit'])
+                ->whereNumber('id')->name('tuyendung.edit');
+            Route::match(['get', 'post'], 'tuyendung/delete/{id}', [\App\Http\Controllers\Admin\TuyendungController::class, 'delete'])
+                ->whereNumber('id')->name('tuyendung.delete');
+
+            Route::get('slider', [\App\Http\Controllers\Admin\SliderController::class, 'index'])->name('slider.index');
+            Route::match(['get', 'post'], 'slider/{path}', [\App\Http\Controllers\Admin\SliderController::class, 'handlePath'])
+                ->where('path', '.*')->name('slider.path');
+
+            Route::get('hoptac', [\App\Http\Controllers\Admin\HoptacController::class, 'index'])->name('hoptac.index');
+            Route::match(['get', 'post'], 'hoptac/{path}', [\App\Http\Controllers\Admin\HoptacController::class, 'handlePath'])
+                ->where('path', '.*')->name('hoptac.path');
+
+            Route::get('vanchuyen', [\App\Http\Controllers\Admin\VanchuyenController::class, 'index'])->name('vanchuyen.index');
+            Route::match(['get', 'post'], 'vanchuyen/{path}', [\App\Http\Controllers\Admin\VanchuyenController::class, 'handlePath'])
+                ->where('path', '.*')->name('vanchuyen.path');
+        });
 
         // AI assistant (admin)
         Route::middleware('admin.permission:ai.manage')->group(function () {
@@ -655,18 +667,6 @@ Route::prefix('admin')->name('admin.')->group(function () {
             Route::match(['get', 'post'], 'banner/edit/{id}', [\App\Http\Controllers\Admin\BannerController::class, 'edit'])
                 ->whereNumber('id')->name('banner.edit');
         });
-
-        Route::get('slider', [\App\Http\Controllers\Admin\SliderController::class, 'index'])->name('slider.index');
-        Route::match(['get', 'post'], 'slider/{path}', [\App\Http\Controllers\Admin\SliderController::class, 'handlePath'])
-            ->where('path', '.*')->name('slider.path');
-
-        Route::get('hoptac', [\App\Http\Controllers\Admin\HoptacController::class, 'index'])->name('hoptac.index');
-        Route::match(['get', 'post'], 'hoptac/{path}', [\App\Http\Controllers\Admin\HoptacController::class, 'handlePath'])
-            ->where('path', '.*')->name('hoptac.path');
-
-        Route::get('vanchuyen', [\App\Http\Controllers\Admin\VanchuyenController::class, 'index'])->name('vanchuyen.index');
-        Route::match(['get', 'post'], 'vanchuyen/{path}', [\App\Http\Controllers\Admin\VanchuyenController::class, 'handlePath'])
-            ->where('path', '.*')->name('vanchuyen.path');
 
         Route::middleware('admin.permission:voucher.manage')->group(function () {
             Route::get('voucher', [\App\Http\Controllers\Admin\VoucherController::class, 'index'])->name('voucher.index');

@@ -36,7 +36,11 @@ class NewsAdminTest extends AdminTestCase
             ->get('/admin/posts')->assertRedirect('/admin/login');
 
         $this->actingAs($this->makeAdmin(Admin::ROLE_USER), 'admin');
-        $this->get('/admin/posts?level=0')->assertOk()->assertSee('Thêm mới');
+        $this->get('/admin/posts?level=0')->assertRedirect(route('admin.home'))
+            ->assertSessionHas('message_fail', 'Bạn không có quyền truy cập khu vực này!');
+        $this->post('/admin/posts/add', ['title' => 'B17-user', 'content' => 'x'])
+            ->assertRedirect(route('admin.home'));
+        $this->assertNull(DB::table('content_pages')->where('title', 'B17-user')->first());
 
         Auth::guard('admin')->logout();
         $this->actingAs($this->makeAdmin(Admin::ROLE_MOD), 'admin');

@@ -105,13 +105,17 @@ class ContentModulesTest extends AdminTestCase
         $this->actingAs($this->makeAdmin(Admin::ROLE_USER), 'admin');
         $this->get('/admin/banner')->assertRedirect('/admin');
         $this->get('/admin/branding')->assertRedirect('/admin');
-        $this->get('/admin/slider')->assertOk()->assertSee('Thêm slider');
-        $this->get('/admin/pages')->assertOk()->assertSee('Trang tĩnh');
+        $this->get('/admin/slider')->assertRedirect(route('admin.home'));
+        $this->get('/admin/pages')->assertRedirect(route('admin.home'));
+        $this->post('/admin/slider/add', ['name' => 'B501-user', 'link' => '/x'])->assertRedirect(route('admin.home'));
+        $this->assertNull(DB::table('sliders')->where('name', 'B501-user')->first());
         Auth::guard('admin')->logout();
 
         $this->actingAs($this->makeAdmin(Admin::ROLE_MOD), 'admin');
         $this->get('/admin/banner')->assertOk()->assertSee('Banner danh mục');
         $this->get('/admin/branding')->assertOk()->assertSee('Logo website');
+        $this->get('/admin/slider')->assertOk()->assertSee('Thêm slider');
+        $this->get('/admin/pages')->assertOk()->assertSee('Trang tĩnh');
     }
 
     public function test_content_modules_crud_validation_and_csrf(): void
