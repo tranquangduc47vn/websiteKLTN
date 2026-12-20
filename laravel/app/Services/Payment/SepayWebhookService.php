@@ -200,7 +200,7 @@ class SepayWebhookService
             }
         }
 
-        return time();
+        return now()->timestamp;
     }
 
     private function record(Payment $payment, string $status, string $gatewayId, int $amount, int $paidAt): void
@@ -209,7 +209,7 @@ class SepayWebhookService
         $payment->gateway_id = $gatewayId;
         $payment->received_amount = $amount;
         if ($status === BankTransfer::PAID) {
-            $payment->paid_at = date('Y-m-d H:i:s', $paidAt);
+            $payment->paid_at = now()->setTimestamp($paidAt);
         }
         $payment->save();
     }

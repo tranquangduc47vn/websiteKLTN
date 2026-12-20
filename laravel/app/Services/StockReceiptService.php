@@ -87,9 +87,8 @@ class StockReceiptService
         }
 
         $totals = $this->totals($validation['lines']);
-        $now = time();
 
-        DB::transaction(function () use ($receipt, $supplierId, $note, $validation, $totals, $now) {
+        DB::transaction(function () use ($receipt, $supplierId, $note, $validation, $totals) {
             $receipt->supplier_id = $supplierId;
             $receipt->note = trim($note);
             $receipt->total_qty = $totals['qty'];
@@ -126,7 +125,7 @@ class StockReceiptService
                     return ['ok' => false, 'message' => 'Phiếu không có dòng sản phẩm.'];
                 }
 
-                $now = time();
+                $now = now()->timestamp;
                 $lines = [];
                 foreach ($items as $item) {
                     $variant = ProductVariant::query()->find((int) $item->variant_id);
@@ -243,7 +242,7 @@ class StockReceiptService
 
         try {
             return DB::transaction(function () use ($supplierId, $note, $adminId, $confirm, $snapshotLines, $totals) {
-                $now = time();
+                $now = now()->timestamp;
                 $code = $this->nextCode();
                 $receipt = StockReceipt::query()->create([
                     'receipt_code' => $code,
@@ -252,7 +251,7 @@ class StockReceiptService
                     'note' => trim($note),
                     'total_qty' => $totals['qty'],
                     'total_amount' => $totals['amount'],
-                    'receipt_date' => date('Y-m-d'),
+                    'receipt_date' => now()->toDateString(),
                     'created_by' => $adminId > 0 ? $adminId : null,
                     'confirmed_by' => $confirm && $adminId > 0 ? $adminId : null,
                     'confirmed_at' => $confirm ? now() : null,
@@ -510,7 +509,7 @@ class StockReceiptService
 
     private function nextCode(): string
     {
-        $date = date('Ymd');
+        $date = now()->format('Ymd');
         $prefix = 'PN' . $date;
         $seq = 1;
         $row = DB::table('stock_receipts')
