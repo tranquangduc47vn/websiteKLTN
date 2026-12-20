@@ -4,12 +4,10 @@ namespace App\Http\Controllers\Storefront;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Storefront\CheckoutRequest;
-use App\Models\Transaction;
 use App\Models\User;
 use App\Services\CartSessionService;
 use App\Services\Checkout\CheckoutResult;
 use App\Services\CheckoutService;
-use App\Support\Payment\BankTransfer;
 use App\Support\Storefront\Csrf;
 use App\Support\Storefront\Flash;
 use App\Support\Storefront\Urls;
@@ -22,7 +20,7 @@ use Illuminate\View\View;
 /**
  * B6 — Checkout / đặt hàng. Port CI3 application/controllers/Order.php.
  *
- * URL giữ nguyên: /thanh-toan, apply_voucher, checkout_qr/{id}, cancel/{id}.
+ * URL giữ nguyên: /thanh-toan, apply_voucher, cancel/{id}.
  * Khách được xem form. POST đặt hàng yêu cầu guard web; service từ chối user null.
  */
 class OrderController extends Controller
@@ -30,7 +28,6 @@ class OrderController extends Controller
     private const PATH_ACTIONS = [
         'index' => 'index',
         'apply_voucher' => 'applyVoucher',
-        'checkout_qr' => 'checkoutQr',
         'cancel' => 'cancel',
     ];
 
@@ -108,64 +105,6 @@ class OrderController extends Controller
         );
     }
 
-    /** GET /thanh-toan/checkout_qr/{id} */
-    public function checkoutQr(Request $request, $id = null): View|RedirectResponse
-    {
-        $id = (int) ($id ?: $request->route('id'));
-        if ($id <= 0) {
-            return redirect()->to(url('/'));
-        }
-
-        $transaction = Transaction::query()->find($id);
-        $user = Auth::guard('web')->user();
-        $user = $user instanceof User ? $user : null;
-
-        if (! $transaction || ! $this->checkout->canAccess($request->session(), $transaction, $user)) {
-            return redirect()->to(url('/'));
-        }
-
-        if (! $transaction->isBankTransfer() || (string) $transaction->status !== Transaction::STATUS_NEW) {
-            Flash::store(Flash::FAIL, CheckoutService::MSG_QR_DENIED);
-
-            return redirect()->to(Urls::cart());
-        }
-
-        $this->checkout->clearCart($request->session());
-
-        $owns = $user && (int) $transaction->user_id === (int) $user->id;
-
-        return view('site.order.checkout_qr', [
-            'sf_temp' => 'site/order/checkout_qr',
-            'qr_image_url' => $this->checkout->qrImageUrl($transaction),
-            'transfer' => $this->checkout->transferInstructions($transaction),
-            'transaction' => $transaction,
-            'payment_poll' => $owns && (string) $transaction->payment_status !== BankTransfer::PAID,
-        ]);
-    }
-
-    /** GET /thanh-toan/payment-status/{id} — chỉ chủ đơn đã đăng nhập. */
-    public function paymentStatus(Request $request, $id = null): JsonResponse
-    {
-        $user = Auth::guard('web')->user();
-        if (! $user instanceof User) {
-            return response()->json(['ok' => false], 401);
-        }
-
-        $id = (int) ($id ?: $request->route('id'));
-        $transaction = $id > 0 ? Transaction::query()->find($id) : null;
-        if (! $transaction || (int) $transaction->user_id !== (int) $user->id) {
-            return response()->json(['ok' => false], 403);
-        }
-
-        $paymentStatus = trim((string) $transaction->payment_status);
-
-        return response()->json([
-            'ok' => true,
-            'payment_status' => $paymentStatus !== '' ? $paymentStatus : null,
-            'order_status' => (string) $transaction->status,
-        ]);
-    }
-
     /** POST /thanh-toan/cancel/{id} — GET = 404 như CI3. */
     public function cancel(Request $request, $id = null): RedirectResponse
     {
@@ -196,7 +135,6 @@ class OrderController extends Controller
 
         return match ($action) {
             'applyVoucher' => $this->applyVoucher($request),
-            'checkoutQr' => $this->checkoutQr($request, $segments[1] ?? null),
             'cancel' => $this->cancel($request, $segments[1] ?? null),
             default => $this->index($request),
         };
@@ -222,7 +160,6 @@ class OrderController extends Controller
 
         return redirect()->to(match ($result->redirect) {
             CheckoutResult::REDIRECT_CART => Urls::cart(),
-            CheckoutResult::REDIRECT_QR => Urls::checkoutQr((int) $result->transaction?->id),
             CheckoutResult::REDIRECT_HOME => url('/'),
             CheckoutResult::REDIRECT_USER => Urls::account(),
             default => Urls::checkout(),

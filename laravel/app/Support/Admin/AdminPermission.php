@@ -45,6 +45,7 @@ final class AdminPermission
 
         return match ($permission) {
             'order.manage' => $isStaff,
+            'order.refund.verify', 'order.refund.confirm' => $isAdmin,
             'order.chat', 'panel.home' => $isAdmin || $isMod || $isUser,
             'inventory.view', 'stock.view' => $isAdmin || $isMod || $isUser,
             'inventory.count' => $isAdmin || $isMod,
@@ -121,7 +122,7 @@ final class AdminPermission
         if (in_array($slug, $warehouse, true)) {
             return self::can($admin, 'stock.view') || self::can($admin, 'inventory.view');
         }
-        if ($slug === 'orders' || $slug === 'report') {
+        if ($slug === 'orders' || $slug === 'returns' || $slug === 'refunds' || $slug === 'report' || $slug === 'reports') {
             return self::can($admin, 'order.manage');
         }
 
@@ -163,6 +164,8 @@ final class AdminPermission
             'stock_import' => 'inventory',
             'cogs' => 'revenue',
             'gross_profit' => 'revenue',
+            'collected_cash' => 'revenue',
+            'unverified_cod' => 'revenue',
             'inventory_value' => 'inventory',
         ];
 

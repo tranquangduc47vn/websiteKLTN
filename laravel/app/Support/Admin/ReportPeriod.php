@@ -7,11 +7,11 @@ use DateTimeZone;
 use InvalidArgumentException;
 
 /**
- * Bộ lọc ngày báo cáo theo lịch Asia/Saigon, rồi đổi sang UTC để khớp created_at.
+ * Bộ lọc ngày báo cáo theo lịch Asia/Ho_Chi_Minh, rồi đổi sang UTC để khớp created_at.
  */
 final class ReportPeriod
 {
-    public const TZ = 'Asia/Saigon';
+    public const TZ = 'Asia/Ho_Chi_Minh';
 
     public const MAX_DAYS = 366;
 
@@ -138,5 +138,12 @@ final class ReportPeriod
         return (new DateTimeImmutable($utc, new DateTimeZone('UTC')))
             ->setTimezone(new DateTimeZone(self::TZ))
             ->format('Y-m-d');
+    }
+
+    public static function formatUtc(string $utc, string $format = 'd/m/Y H:i'): string
+    {
+        return (new DateTimeImmutable($utc, new DateTimeZone('UTC')))
+            ->setTimezone(new DateTimeZone(self::TZ))
+            ->format($format);
     }
 }

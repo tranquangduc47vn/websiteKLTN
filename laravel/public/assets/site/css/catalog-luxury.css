@@ -782,10 +782,11 @@ body:has(.jm-catalog-lux) .jm-catalog-wrapper {
 }
 
 .jm-catalog-lux .jm-price-new {
+	font-family: var(--wf-display) !important;
 	color: #1a1a1c !important;
 	font-weight: 600 !important;
 	font-size: 19px !important;
-	letter-spacing: 0.01em;
+	letter-spacing: 0.02em;
 	display: inline-flex;
 	align-items: baseline;
 	gap: 4px;
@@ -803,6 +804,7 @@ body:has(.jm-catalog-lux) .jm-catalog-wrapper {
 }
 
 .jm-catalog-lux .jm-price-old {
+	font-family: var(--wf-display) !important;
 	color: #9a9a9e !important;
 	font-size: 16px !important;
 	display: inline-flex;
@@ -855,12 +857,15 @@ body:has(.jm-catalog-lux) .jm-catalog-wrapper {
 }
 
 .jm-catalog-lux .jm-rating-avg {
+	font-family: var(--wf-display) !important;
 	color: var(--cat-lux-text);
 	font-size: 14px !important;
-	font-weight: 600;
+	font-weight: 500;
+	letter-spacing: 0.02em;
 }
 
 .jm-catalog-lux .jm-sales-count {
+	font-family: var(--wf-display) !important;
 	color: var(--cat-lux-muted);
 	font-size: 15px !important;
 	flex: 1 0 100%;

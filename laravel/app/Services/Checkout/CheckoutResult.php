@@ -8,7 +8,6 @@ final class CheckoutResult
 {
     public const REDIRECT_CART = 'cart';
     public const REDIRECT_CHECKOUT = 'checkout';
-    public const REDIRECT_QR = 'qr';
     public const REDIRECT_HOME = 'home';
     public const REDIRECT_USER = 'user';
     public const REDIRECT_LOGIN = 'login';

@@ -60,12 +60,6 @@ class Urls
         return url('thanh-toan');
     }
 
-    /** CI3 build_checkout_qr_url(). */
-    public static function checkoutQr(int $transactionId): string
-    {
-        return url('thanh-toan/checkout_qr/' . $transactionId);
-    }
-
     /** Trang tài khoản CI3 `user` (B3 còn stub 501). */
     public static function account(): string
     {

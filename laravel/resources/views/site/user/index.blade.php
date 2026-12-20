@@ -31,7 +31,7 @@
         $defaultAddress = $profile->address;
     }
 @endphp
-<link rel="stylesheet" href="{{ $accountAsset }}css/account-luxury.css?v=12">
+<link rel="stylesheet" href="{{ $accountAsset }}css/account-luxury.css?v=13">
 
 <div class="col-xs-12 jm-account-lux">
 	<div class="jm-account-lux__inner">
@@ -149,6 +149,7 @@
 		<section class="jm-account-panel" id="orders">
 			<div class="jm-account-panel__head">
 				<h2 class="jm-account-panel__title">Lịch sử đơn hàng</h2>
+				<p class="jm-account-panel__sub"><a href="{{ url('user/returns') }}">Yêu cầu trả hàng</a></p>
 			</div>
 			<div class="jm-account-panel__body">
 				<form method="get" action="{{ url('user') }}" class="jm-account-orders-filter">

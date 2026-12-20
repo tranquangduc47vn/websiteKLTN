@@ -7,6 +7,10 @@
 	$perm = $dash['perm'];
 	$pills = ['today' => 'Hôm nay', '7d' => '7 ngày', '30d' => '30 ngày', 'month' => 'Tháng này', 'year' => 'Năm nay', 'custom' => 'Tùy chọn'];
 	$formatKpi = function (array $kpi): string {
+		if (($kpi['value'] ?? null) === null) {
+			return (string) ($kpi['unavailable'] ?? 'Chưa đầy đủ');
+		}
+
 		return ($kpi['format'] ?? '') === 'money'
 			? number_format((float) $kpi['value'], 0, ',', '.') . ' ₫'
 			: number_format((int) $kpi['value'], 0, ',', '.');
@@ -17,6 +21,13 @@
 			$kpiByKey[$item['key']] = $item;
 		}
 	}
+	$chartPayload = [
+		'labels' => $dash['charts']['labels'],
+		'revenue' => $dash['charts']['revenue'],
+		'orders' => $dash['charts']['orders'],
+		'statusLabels' => $dash['status_chart']['labels'],
+		'statusValues' => $dash['status_chart']['values'],
+	];
 	$orderStatusTone = [
 		'pending' => 'admin-status-0', 'confirmed' => 'admin-status-1', 'packed' => 'admin-status-2',
 		'completed' => 'admin-status-3', 'cancelled' => 'admin-status-4',
@@ -36,7 +47,7 @@
 		return '<span class="adm-dash-kpi__delta text-muted">—</span>';
 	};
 @endphp
-<link rel="stylesheet" href="{{ url('assets/admin/css/admin-dashboard.css') }}?v=16">
+<link rel="stylesheet" href="{{ url('assets/admin/css/admin-dashboard.css') }}?v=17">
 
 <nav aria-label="breadcrumb" class="admin-breadcrumb">
 	<ol class="breadcrumb mb-0">
@@ -49,7 +60,7 @@
 	<div class="adm-dash-hero admin-page-header">
 		<div>
 			<h1 class="admin-page-title adm-dash-hero__title">Tổng quan quản trị</h1>
-			<p class="admin-page-subtitle adm-dash-hero__sub">Theo dõi đơn hàng, doanh thu và tồn kho · <strong>{{ $range['label'] }}</strong></p>
+			<p class="admin-page-subtitle adm-dash-hero__sub">Theo dõi đơn hàng, doanh thu và tồn kho · <strong>{{ $range['label'] }}</strong> · lịch <span data-timezone="{{ $range['timezone'] }}">{{ $range['timezone'] }}</span></p>
 		</div>
 		<form class="adm-dash-filter" method="get" action="{{ url('admin/home') }}">
 			<div class="adm-dash-filter__pills">
@@ -74,27 +85,27 @@
 		<div class="row g-3 adm-dash-summary-row mb-3">
 			@if (! empty($kpiByKey['orders_today']) && AdminPermission::kpiAllowed('orders_today', $login ?? null))
 				<div class="col-6 col-xl-3">
-					<article class="adm-dash-kpi adm-dash-kpi--summary">
+					<article class="adm-dash-kpi adm-dash-kpi--summary" data-kpi="orders_today">
 						<div class="adm-dash-kpi__top">
 							<span class="adm-dash-kpi__icon" aria-hidden="true"><i class="fa-solid fa-bag-shopping"></i></span>
 							{!! $deltaHtml($kpiByKey['orders_today']) !!}
 						</div>
 						<div class="adm-dash-kpi__label">Đơn hàng</div>
-						<div class="adm-dash-kpi__value">{{ $formatKpi($kpiByKey['orders_today']) }}</div>
+						<div class="adm-dash-kpi__value" data-kpi-value="{{ (int) $kpiByKey['orders_today']['value'] }}">{{ $formatKpi($kpiByKey['orders_today']) }}</div>
 						<div class="adm-dash-kpi__hint">{{ $kpiByKey['orders_today']['hint'] ?? '' }}</div>
 					</article>
 				</div>
 			@endif
 			@if (! empty($kpiByKey['revenue_today']) && AdminPermission::kpiAllowed('revenue_today', $login ?? null))
 				<div class="col-6 col-xl-3">
-					<article class="adm-dash-kpi adm-dash-kpi--summary">
+					<article class="adm-dash-kpi adm-dash-kpi--summary" data-kpi="revenue_today">
 						<div class="adm-dash-kpi__top">
 							<span class="adm-dash-kpi__icon" aria-hidden="true"><i class="fa-solid fa-wallet"></i></span>
 							{!! $deltaHtml($kpiByKey['revenue_today']) !!}
 						</div>
 						<div class="adm-dash-kpi__label">Doanh thu</div>
-						<div class="adm-dash-kpi__value">{{ $formatKpi($kpiByKey['revenue_today']) }}</div>
-						<div class="adm-dash-kpi__hint">{{ $kpiByKey['revenue_today']['hint'] ?? '' }}</div>
+						<div class="adm-dash-kpi__value" data-kpi-value="{{ (int) $kpiByKey['revenue_today']['value'] }}">{{ $formatKpi($kpiByKey['revenue_today']) }}</div>
+						<div class="adm-dash-kpi__hint">Đơn hoàn thành · {{ $kpiByKey['revenue_today']['hint'] ?? '' }}</div>
 					</article>
 				</div>
 			@endif
@@ -126,7 +137,7 @@
 
 		@foreach ($dash['kpi_groups'] as $group)
 			@php
-				$detailKeys = ['pending', 'shipping', 'completed', 'cancelled', 'stock_import', 'inventory_value', 'cogs', 'gross_profit', 'low_stock', 'new_users'];
+				$detailKeys = ['pending', 'shipping', 'completed', 'cancelled', 'stock_import', 'inventory_value', 'cogs', 'gross_profit', 'collected_cash', 'unverified_cod', 'low_stock', 'new_users'];
 				$visible = array_values(array_filter($group['items'], function ($kpi) use ($detailKeys, $login) {
 					if (! in_array($kpi['key'], $detailKeys, true)) {
 						return false;
@@ -144,9 +155,9 @@
 				<div class="row g-3 adm-dash-kpi-row">
 					@foreach ($visible as $kpi)
 						<div class="col-6 col-md-4 col-xl-3">
-							<article class="adm-dash-kpi adm-dash-kpi--{{ $kpi['key'] }} @if (! empty($kpi['tone'])) adm-dash-kpi--{{ $kpi['tone'] }} @endif">
+							<article class="adm-dash-kpi adm-dash-kpi--{{ $kpi['key'] }} @if (! empty($kpi['tone'])) adm-dash-kpi--{{ $kpi['tone'] }} @endif" data-kpi="{{ $kpi['key'] }}">
 								<div class="adm-dash-kpi__label">{{ $kpi['label'] }}</div>
-								<div class="adm-dash-kpi__value">{{ $formatKpi($kpi) }}</div>
+								<div class="adm-dash-kpi__value" @if (($kpi['value'] ?? null) !== null) data-kpi-value="{{ (int) $kpi['value'] }}" @endif>{{ $formatKpi($kpi) }}</div>
 								@if (! empty($kpi['caption']))
 									<div class="adm-dash-kpi__caption">{{ $kpi['caption'] }}</div>
 								@endif
@@ -160,6 +171,22 @@
 		@endforeach
 	</div>
 
+	@if (! empty($perm['orders']))
+		<section class="adm-dash-schema mb-3" aria-label="Trạng thái triển khai">
+			@foreach (['returns' => 'Đổi trả', 'refunds' => 'Hoàn tiền', 'cod_verifications' => 'Xác minh COD', 'shipments' => 'Vận đơn'] as $schemaKey => $schemaLabel)
+				<article class="adm-dash-schema__item">
+					<div class="adm-dash-kpi__label">{{ $schemaLabel }}</div>
+					@if (empty($dash['schema'][$schemaKey]))
+						<div class="adm-dash-schema__missing">Chưa triển khai trên production</div>
+					@else
+						<div class="adm-dash-kpi__value">{{ number_format((int) ($dash['operations'][$schemaKey] ?? 0), 0, ',', '.') }}</div>
+						<div class="adm-dash-kpi__hint">Trong {{ $range['label'] }}</div>
+					@endif
+				</article>
+			@endforeach
+		</section>
+	@endif
+
 	<div class="row g-3 adm-dash-main-grid">
 		@if (! empty($perm['revenue']) && ! empty($dash['charts']['labels']))
 			<div class="col-12 col-lg-8">
@@ -169,9 +196,9 @@
 						<span class="small text-muted fw-normal">{{ $range['label'] }}</span>
 					</div>
 					<div class="adm-dash-card__body">
-						<p class="small text-muted mb-2">Doanh thu đơn hoàn thành theo từng mốc thời gian.</p>
+						<p class="small text-muted mb-2">Doanh thu đơn hoàn thành và số đơn theo lịch {{ $range['timezone'] }}.</p>
 						<div class="adm-dash-chart">
-							<canvas id="admChartRevenue"></canvas>
+							<canvas id="admChartRevenue" data-chart="revenue"></canvas>
 						</div>
 					</div>
 				</div>
@@ -209,6 +236,37 @@
 		@endif
 	</div>
 
+	@if (! empty($perm['orders']) && ! empty($dash['status_chart']['labels']))
+		<div class="row g-3 adm-dash-main-grid mt-1">
+			<div class="col-12 col-lg-6">
+				<div class="adm-dash-card h-100">
+					<div class="adm-dash-card__head">
+						<i class="fa-solid fa-chart-pie text-primary" aria-hidden="true"></i> Đơn theo trạng thái
+					</div>
+					<div class="adm-dash-card__body">
+						<div class="adm-dash-chart adm-dash-chart--sm">
+							<canvas id="admChartStatus" data-chart="status"></canvas>
+						</div>
+					</div>
+				</div>
+			</div>
+			@if (! empty($perm['revenue']))
+				<div class="col-12 col-lg-6">
+					<div class="adm-dash-card h-100">
+						<div class="adm-dash-card__head">
+							<i class="fa-solid fa-chart-column text-primary" aria-hidden="true"></i> Số đơn theo kỳ
+						</div>
+						<div class="adm-dash-card__body">
+							<div class="adm-dash-chart adm-dash-chart--sm">
+								<canvas id="admChartOrders" data-chart="orders"></canvas>
+							</div>
+						</div>
+					</div>
+				</div>
+			@endif
+		</div>
+	@endif
+
 	<div class="row g-3 adm-dash-main-grid mt-1">
 		@if (! empty($perm['orders']))
 			<div class="col-12 col-lg-8">
@@ -236,7 +294,7 @@
 											@php $st = (string) $order->status; @endphp
 											<tr>
 												<td><a href="{{ url('admin/orders/detail/' . (int) $order->id) }}">#{{ (int) $order->id }}</a></td>
-												<td>{{ $order->user_name }}</td>
+												<td>{{ ! empty($order->user_id) ? 'KH #' . (int) $order->user_id : 'Khách vãng lai' }}</td>
 												<td>{{ number_format((float) $order->amount, 0, ',', '.') }} ₫</td>
 												<td><span class="admin-status-badge {{ $orderStatusTone[$st] ?? 'admin-status-0' }}">{{ AdminPermission::orderStatusText($st) }}</span></td>
 											</tr>
@@ -296,7 +354,7 @@
 						<div class="adm-dash-card__head">Khách hàng mua nhiều</div>
 						<ul class="adm-dash-mini-list">
 							@foreach (array_slice($dash['top_customers'], 0, 5) as $customer)
-								<li>{{ $customer->user_name }} <span class="text-muted">— {{ (int) $customer->order_count }} đơn</span></li>
+								<li>KH #{{ (int) $customer->user_id }} <span class="text-muted">— {{ (int) $customer->order_count }} đơn</span></li>
 							@endforeach
 						</ul>
 					</div>
@@ -318,11 +376,11 @@
 	@endif
 </div>
 
-@if (! empty($perm['revenue']) && ! empty($dash['charts']['labels']))
+@if ((! empty($perm['revenue']) && ! empty($dash['charts']['labels'])) || (! empty($perm['orders']) && ! empty($dash['status_chart']['labels'])))
 	<script>
-		window.admDashboardChart = @json(['labels' => $dash['charts']['labels'], 'revenue' => $dash['charts']['revenue'], 'orders' => $dash['charts']['orders']]);
+		window.admDashboardChart = @json($chartPayload);
 	</script>
-	<script src="{{ url('assets/admin/js/chart.min.js') }}"></script>
+	<script src="{{ url('assets/admin/js/chart.min.js') }}?v=4"></script>
 @endif
-<script src="{{ url('assets/admin/js/admin-dashboard.js') }}?v=11"></script>
+<script src="{{ url('assets/admin/js/admin-dashboard.js') }}?v=12"></script>
 @endsection

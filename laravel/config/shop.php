@@ -23,11 +23,4 @@ return [
 
     // File địa giới hành chính (CI3 vn_address_helper.php).
     'vn_address_path' => env('SHOP_VN_ADDRESS_PATH', ''),
-
-    // VietQR (CI3 Order::checkout_qr() đang hardcode — giữ nguyên giá trị mặc định).
-    'vietqr' => [
-        'bank_id' => env('SHOP_VIETQR_BANK', 'vietcombank'),
-        'account_no' => env('SHOP_VIETQR_ACCOUNT', '1234567890'),
-        'account_name' => env('SHOP_VIETQR_NAME', 'NGUYEN VAN A'),
-    ],
 ];

@@ -1,6 +1,5 @@
 <?php
 
-use App\Http\Controllers\Payment\SepayWebhookController;
 use App\Http\Controllers\Storefront\AiAssistantController;
 use App\Http\Controllers\Storefront\CartController;
 use App\Http\Controllers\Storefront\GioithieuController;
@@ -145,14 +144,6 @@ Route::match(['get', 'post'], 'gio-hang/{path}', [CartController::class, 'handle
 Route::match(['get', 'post'], 'thanh-toan', [OrderController::class, 'index'])->name('storefront.order.index');
 Route::match(['get', 'post'], 'thanh-toan/apply_voucher', [OrderController::class, 'applyVoucher'])
     ->name('storefront.order.apply_voucher');
-Route::match(['get', 'post'], 'thanh-toan/checkout_qr/{id}', [OrderController::class, 'checkoutQr'])
-    ->whereNumber('id')
-    ->name('storefront.order.checkout_qr');
-Route::get('thanh-toan/payment-status/{id}', [OrderController::class, 'paymentStatus'])
-    ->whereNumber('id')
-    ->name('storefront.order.payment_status');
-Route::post('payment/webhook/sepay', SepayWebhookController::class)
-    ->name('payment.webhook.sepay');
 Route::match(['get', 'post'], 'thanh-toan/cancel/{id}', [OrderController::class, 'cancel'])
     ->whereNumber('id')
     ->name('storefront.order.cancel');
@@ -245,6 +236,18 @@ Route::middleware('customer.auth')->group(function () {
         ->whereNumber('id')->name('storefront.user.address_default');
     Route::match(['get', 'post'], 'user/order_detail/{id}', [UserController::class, 'orderDetail'])
         ->whereNumber('id')->name('storefront.user.order_detail');
+    Route::get('user/returns', [\App\Http\Controllers\Storefront\ReturnController::class, 'index'])->name('storefront.user.returns');
+    Route::get('user/returns/create/{orderId}', [\App\Http\Controllers\Storefront\ReturnController::class, 'create'])
+        ->whereNumber('orderId')->name('storefront.user.returns.create');
+    Route::post('user/returns', [\App\Http\Controllers\Storefront\ReturnController::class, 'store'])->name('storefront.user.returns.store');
+    Route::get('user/returns/{id}', [\App\Http\Controllers\Storefront\ReturnController::class, 'show'])
+        ->whereNumber('id')->name('storefront.user.returns.show');
+    Route::post('user/returns/{id}/cancel', [\App\Http\Controllers\Storefront\ReturnController::class, 'cancel'])
+        ->whereNumber('id')->name('storefront.user.returns.cancel');
+    Route::post('user/returns/{id}/supplement', [\App\Http\Controllers\Storefront\ReturnController::class, 'supplement'])
+        ->whereNumber('id')->name('storefront.user.returns.supplement');
+    Route::get('user/returns/{id}/file/{filename}', [\App\Http\Controllers\Storefront\ReturnController::class, 'file'])
+        ->whereNumber('id')->name('storefront.user.returns.file');
     Route::match(['get', 'post'], 'user/get_info_user', [UserController::class, 'getInfoUser'])->name('storefront.user.get_info');
 });
 
@@ -574,9 +577,46 @@ Route::prefix('admin')->name('admin.')->group(function () {
             Route::get('orders', [\App\Http\Controllers\Admin\TransactionController::class, 'index'])->name('orders.index');
             Route::get('orders/{id}', [\App\Http\Controllers\Admin\TransactionController::class, 'index'])
                 ->whereNumber('id')->name('orders.offset');
+            Route::post('orders/{id}/cod-verify', [\App\Http\Controllers\Admin\RefundController::class, 'verify'])
+                ->whereNumber('id')->name('orders.cod-verify');
             Route::match(['get', 'post'], 'orders/{path}', [\App\Http\Controllers\Admin\TransactionController::class, 'handlePath'])
                 ->where('path', '.*')->name('orders.path');
+            Route::get('returns', [\App\Http\Controllers\Admin\ReturnController::class, 'index'])->name('returns.index');
+            Route::get('returns/{id}', [\App\Http\Controllers\Admin\ReturnController::class, 'show'])
+                ->whereNumber('id')->name('returns.show');
+            Route::post('returns/{id}/transition', [\App\Http\Controllers\Admin\ReturnController::class, 'transition'])
+                ->whereNumber('id')->name('returns.transition');
+            Route::get('returns/{id}/file/{filename}', [\App\Http\Controllers\Admin\ReturnController::class, 'file'])
+                ->whereNumber('id')->name('returns.file');
+            Route::get('refunds', [\App\Http\Controllers\Admin\RefundController::class, 'index'])->name('refunds.index');
+            Route::get('refunds/{id}', [\App\Http\Controllers\Admin\RefundController::class, 'show'])
+                ->whereNumber('id')->name('refunds.show');
+            Route::post('returns/{id}/refund', [\App\Http\Controllers\Admin\RefundController::class, 'open'])
+                ->whereNumber('id')->name('returns.refund');
+            Route::post('refunds/{id}/approve', [\App\Http\Controllers\Admin\RefundController::class, 'approve'])
+                ->whereNumber('id')->name('refunds.approve');
+            Route::post('refunds/{id}/confirm', [\App\Http\Controllers\Admin\RefundController::class, 'confirm'])
+                ->whereNumber('id')->name('refunds.confirm');
+            Route::post('refunds/{id}/reject', [\App\Http\Controllers\Admin\RefundController::class, 'reject'])
+                ->whereNumber('id')->name('refunds.reject');
             Route::get('report', [\App\Http\Controllers\Admin\ReportController::class, 'index'])->name('report.index');
+            Route::get('reports', [\App\Http\Controllers\Admin\ReportCenterController::class, 'index'])->name('reports.index');
+            Route::get('reports/exports', [\App\Http\Controllers\Admin\ReportCenterController::class, 'exports'])->name('reports.exports');
+            Route::get('reports/{report}/excel', [\App\Http\Controllers\Admin\ReportCenterController::class, 'excel'])
+                ->where('report', '[a-z0-9\-]+')
+                ->name('reports.excel');
+            Route::get('reports/{report}/preview', [\App\Http\Controllers\Admin\ReportCenterController::class, 'preview'])
+                ->where('report', '[a-z0-9\-]+')
+                ->name('reports.preview');
+            Route::get('reports/{report}/pdf', [\App\Http\Controllers\Admin\ReportCenterController::class, 'pdf'])
+                ->where('report', '[a-z0-9\-]+')
+                ->name('reports.pdf');
+            Route::get('reports/{report}/csv', [\App\Http\Controllers\Admin\ReportCenterController::class, 'csv'])
+                ->where('report', '[a-z0-9\-]+')
+                ->name('reports.csv');
+            Route::get('reports/{report}', [\App\Http\Controllers\Admin\ReportCenterController::class, 'show'])
+                ->where('report', '[a-z0-9\-]+')
+                ->name('reports.show');
         });
 
         // CMS — content.manage = Admin + Mod, khớp sidebar.

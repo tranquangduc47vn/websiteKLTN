@@ -142,6 +142,79 @@
 		</table>
 	</div>
 </div>
+@php
+	$shipment = $shipment ?? ['ready' => false, 'present' => false, 'status_label' => 'Chưa có dữ liệu vận chuyển', 'next' => [], 'history' => []];
+@endphp
+<div class="admin-card mb-3">
+	<div class="admin-card-header">Vận chuyển</div>
+	<div class="admin-card-body">
+		<p class="mb-2"><strong>Trạng thái vận chuyển:</strong> {{ $shipment['status_label'] }}</p>
+		@if (! empty($shipment['present']))
+			<p class="mb-1">Đơn vị vận chuyển: {{ $shipment['carrier_name'] ?: 'Chưa có dữ liệu' }}</p>
+			<p class="mb-1">Mã vận đơn: {{ $shipment['tracking_label'] }}</p>
+			<p class="mb-1">Thời điểm gửi: {{ $shipment['shipped_at'] ?: 'Chưa có dữ liệu' }}</p>
+			<p class="mb-1">Thời điểm giao thành công: {{ $shipment['delivered_at'] ?: 'Chưa có dữ liệu' }}</p>
+			@if (! empty($shipment['note']))
+				<p class="mb-2">Ghi chú: {{ $shipment['note'] }}</p>
+			@endif
+		@else
+			<p class="text-muted">Chưa có dữ liệu vận chuyển.</p>
+		@endif
+		@if (! empty($shipment['next']))
+			<form method="post" action="{{ url('admin/orders/shipment/'.$order->id) }}" class="row g-2 align-items-end">
+				@csrf
+				<div class="col-12 col-md-3">
+					<label class="form-label" for="shipment-status">Bước tiếp theo</label>
+					<select class="form-select" id="shipment-status" name="status" required>
+						@foreach ($shipment['next'] as $nextStatus)
+							<option value="{{ $nextStatus }}">{{ \App\Support\Admin\ShipmentStatus::label($nextStatus) }}</option>
+						@endforeach
+					</select>
+				</div>
+				<div class="col-12 col-md-3">
+					<label class="form-label" for="shipment-carrier">Đơn vị vận chuyển</label>
+					<input class="form-control" id="shipment-carrier" type="text" name="carrier_name" maxlength="80" value="{{ $shipment['carrier_name'] ?? '' }}">
+				</div>
+				<div class="col-12 col-md-3">
+					<label class="form-label" for="shipment-tracking">Mã vận đơn</label>
+					<input class="form-control" id="shipment-tracking" type="text" name="tracking_code" maxlength="64" value="{{ $shipment['tracking_code'] ?? '' }}" placeholder="Nhập mã nếu đã có">
+				</div>
+				<div class="col-12 col-md-3">
+					<label class="form-label" for="shipment-note">Ghi chú</label>
+					<input class="form-control" id="shipment-note" type="text" name="note" maxlength="500">
+				</div>
+				<div class="col-12">
+					<button class="btn btn-outline-primary" type="submit">Cập nhật vận chuyển</button>
+				</div>
+			</form>
+		@endif
+	</div>
+	<div class="table-responsive adm-table-wrap">
+		<table class="table admin-table mb-0">
+			<thead>
+				<tr><th>Thời điểm</th><th>Từ</th><th>Sang</th><th>Người thực hiện</th><th>Ghi chú</th></tr>
+			</thead>
+			<tbody>
+				@forelse (($shipment['history'] ?? []) as $event)
+					<tr>
+						<td>{{ $event['changed_at'] }}</td>
+						<td>{{ $event['from_label'] ?: '—' }}</td>
+						<td>{{ $event['to_label'] }}</td>
+						<td>
+							{{ $event['actor_name'] ?: 'Cửa hàng' }}
+							@if (! empty($event['actor_id']))
+								<span class="text-muted">#{{ (int) $event['actor_id'] }}</span>
+							@endif
+						</td>
+						<td>{{ $event['note'] ?: '—' }}</td>
+					</tr>
+				@empty
+					<tr><td colspan="5">Chưa có lịch sử vận chuyển cho đơn này.</td></tr>
+				@endforelse
+			</tbody>
+		</table>
+	</div>
+</div>
 <div class="admin-card">
 	<div class="admin-card-header">Thao tác xử lý đơn hàng</div>
 	<div class="admin-card-body adm-order-actions">

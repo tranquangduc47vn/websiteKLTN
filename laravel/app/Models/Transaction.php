@@ -114,6 +114,11 @@ class Transaction extends BaseModel
         return $this->hasMany(OrderStatusHistory::class, 'order_id')->orderBy('created_at')->orderBy('id');
     }
 
+    public function shipment(): HasOne
+    {
+        return $this->hasOne(OrderShipment::class, 'order_id');
+    }
+
     public function isCompleted(): bool
     {
         return $this->status === self::STATUS_COMPLETED;

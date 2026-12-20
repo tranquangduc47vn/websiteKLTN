@@ -33,22 +33,31 @@ class OrderAdminService
     public function list(array $filters, int $offset): array
     {
         $offset = max(0, $offset);
-        $query = $this->filtered(DB::table('orders')->leftJoin('payments', 'payments.order_id', '=', 'orders.id'), $filters);
+        $base = DB::table('orders')->leftJoin('payments', 'payments.order_id', '=', 'orders.id');
+        $shipmentReady = \Illuminate\Support\Facades\Schema::hasTable('order_shipments');
+        if ($shipmentReady) {
+            $base->leftJoin('order_shipments', 'order_shipments.order_id', '=', 'orders.id');
+        }
+        $query = $this->filtered($base, $filters);
         $total = (int) (clone $query)->count();
+        $columns = [
+            'orders.id',
+            'orders.customer_name as user_name',
+            'orders.customer_phone as user_phone',
+            'orders.customer_email as user_email',
+            'orders.total as amount',
+            'orders.status',
+            'orders.created_at',
+            DB::raw("CASE WHEN payments.method = 'bank_transfer' THEN 'Chuyển khoản' ELSE 'COD' END as payment"),
+        ];
+        $columns[] = $shipmentReady
+            ? 'order_shipments.status as shipment_status'
+            : DB::raw('NULL as shipment_status');
         $rows = $query
             ->orderByDesc('orders.id')
             ->offset($offset)
             ->limit(self::PER_PAGE)
-            ->get([
-                'orders.id',
-                'orders.customer_name as user_name',
-                'orders.customer_phone as user_phone',
-                'orders.customer_email as user_email',
-                'orders.total as amount',
-                'orders.status',
-                'orders.created_at',
-                DB::raw("CASE WHEN payments.method = 'bank_transfer' THEN 'Chuyển khoản' ELSE 'COD' END as payment"),
-            ])
+            ->get($columns)
             ->all();
 
         return ['total' => $total, 'rows' => $rows, 'offset' => $offset];

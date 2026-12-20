@@ -3,7 +3,6 @@
 namespace App\Services\Simulation;
 
 use App\Models\Admin;
-use App\Models\Payment;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Supplier;
@@ -14,11 +13,9 @@ use App\Models\UserPhone;
 use App\Services\CartSessionService;
 use App\Services\CheckoutService;
 use App\Services\OrderAdminService;
-use App\Services\Payment\SepayWebhookService;
 use App\Services\StockReceiptService;
 use App\Support\LegacyPassword;
 use Carbon\Carbon;
-use Illuminate\Http\Request;
 use Illuminate\Session\ArraySessionHandler;
 use Illuminate\Session\Store;
 use Illuminate\Support\Facades\DB;
@@ -34,7 +31,6 @@ final class HistorySimulationService
         private readonly CartSessionService $cart,
         private readonly CheckoutService $checkout,
         private readonly OrderAdminService $orders,
-        private readonly SepayWebhookService $sepay,
         private readonly HistorySimulationVerifier $verifier,
     ) {
     }
@@ -141,11 +137,6 @@ final class HistorySimulationService
     {
         config(['app.timezone' => 'Asia/Ho_Chi_Minh']);
         date_default_timezone_set('Asia/Ho_Chi_Minh');
-        config([
-            'sepay.enabled' => true,
-            'sepay.webhook_secret' => 'sim-biz-isolated-secret',
-            'sepay.account_number' => '',
-        ]);
     }
 
     /**
@@ -156,7 +147,6 @@ final class HistorySimulationService
         match ($event['type']) {
             'receipt' => $this->receiveForDemand((int) $event['supplier_id'], $adminId, (string) $event['note'], (int) $event['intensity']),
             'order' => throw new RuntimeException('Đơn hàng phải đi qua hàng đợi sự kiện.'),
-            'pay' => $this->markBankPaid(Transaction::query()->findOrFail((int) $event['order_id'])),
             'accept' => $this->assertOk($this->orders->accept((int) $event['order_id']), 'Xác nhận đơn giả lập thất bại.'),
             'ship' => $this->assertOk($this->orders->ship((int) $event['order_id']), 'Giao đơn giả lập thất bại.'),
             'complete' => $this->assertOk($this->orders->complete((int) $event['order_id']), 'Hoàn thành đơn giả lập thất bại.'),
@@ -330,14 +320,13 @@ final class HistorySimulationService
         }
 
         $seq = (int) $event['seq'];
-        $bank = ($seq % 5) < 2;
         $result = $this->checkout->place($session, $user, [
             'name' => (string) $user->name,
             'email' => (string) $user->email,
             'phone' => (string) $user->phone,
             'address' => (string) $user->address,
             'message' => HistorySimulationGuard::MARKER . ' ' . HistorySimulationGuard::BATCH_ID,
-            'payment' => $bank ? Transaction::FORM_TRANSFER : Transaction::FORM_COD,
+            'payment' => Transaction::FORM_COD,
         ]);
         if (! $result->ok || ! $result->transaction) {
             throw new RuntimeException('Đặt hàng giả lập thất bại: ' . $result->message);
@@ -347,29 +336,20 @@ final class HistorySimulationService
         $orderAt = now()->copy();
         $target = $this->targetStatus($seq, $orderAt, $endLimit);
 
-        return $this->followUpEvents($order, $target, $bank, $orderAt, $endLimit);
+        return $this->followUpEvents($order, $target, $orderAt, $endLimit);
     }
 
     /**
      * @return list<array<string, mixed>>
      */
-    private function followUpEvents(Transaction $order, string $target, bool $bank, Carbon $orderAt, Carbon $endLimit): array
+    private function followUpEvents(Transaction $order, string $target, Carbon $orderAt, Carbon $endLimit): array
     {
         $events = [];
-        $payAt = $orderAt->copy()->addMinutes(35 + ((int) $order->id % 40));
         $acceptAt = $orderAt->copy()->addHours(2 + ((int) $order->id % 5));
         $shipAt = $acceptAt->copy()->addHours(16 + ((int) $order->id % 10));
         $completeAt = $shipAt->copy()->addHours(20 + ((int) $order->id % 12));
         $cancelAt = $acceptAt->copy()->addHours(3 + ((int) $order->id % 5));
 
-        $needsPaid = $bank && in_array($target, [
-            Transaction::STATUS_CONFIRMED,
-            Transaction::STATUS_PACKED,
-            Transaction::STATUS_COMPLETED,
-        ], true);
-        if ($needsPaid && $payAt->lt($endLimit)) {
-            $events[] = ['type' => 'pay', 'at' => $payAt, 'order_id' => (int) $order->id];
-        }
         if ($target === Transaction::STATUS_NEW) {
             return $events;
         }
@@ -655,41 +635,6 @@ final class HistorySimulationService
         $name = mb_strtolower((string) $product->name);
 
         return str_contains($name, 'test') || in_array((string) $product->code, ['SP00592', 'SP00593'], true);
-    }
-
-    private function markBankPaid(Transaction $order): void
-    {
-        $payment = Payment::query()->where('order_id', $order->id)->first();
-        if (! $payment || $payment->method !== Payment::METHOD_BANK) {
-            throw new RuntimeException('Không tìm thấy thanh toán chuyển khoản cho đơn #' . $order->id);
-        }
-        if ((string) $payment->status === Payment::STATUS_PAID) {
-            return;
-        }
-        $payload = [
-            'id' => (string) (900000000000 + (int) $order->id),
-            'transferAmount' => (int) round((float) $order->total),
-            'transferType' => 'in',
-            'content' => 'WEB' . (int) $order->id,
-            'transactionDate' => now()->format('Y-m-d H:i:s'),
-        ];
-        $request = Request::create(
-            '/payment/webhook/sepay',
-            'POST',
-            [],
-            [],
-            [],
-            [
-                'HTTP_AUTHORIZATION' => 'Apikey sim-biz-isolated-secret',
-                'CONTENT_TYPE' => 'application/json',
-                'HTTP_ACCEPT' => 'application/json',
-            ],
-            json_encode($payload, JSON_UNESCAPED_UNICODE)
-        );
-        $result = $this->sepay->handle($request);
-        if (($result['body']['result'] ?? '') !== 'paid') {
-            throw new RuntimeException('Webhook SePay giả lập không đánh dấu paid cho đơn #' . $order->id . ' (' . json_encode($result) . ').');
-        }
     }
 
     private function freshSession(): Store

@@ -82,17 +82,10 @@
 				<div class="jm-checkout-pay">
 					<p class="jm-checkout-pay__title">Phương thức thanh toán</p>
 					<label class="jm-checkout-pay__option">
-						<input type="radio" name="payment" value="COD" @checked(old('payment', 'COD') === 'COD')>
+						<input type="radio" name="payment" value="COD" checked>
 						<span class="jm-checkout-pay__text">
 							Thanh toán khi nhận hàng (COD)
 							<span class="jm-checkout-pay__hint">Thanh toán tiền mặt khi nhận hàng</span>
-						</span>
-					</label>
-					<label class="jm-checkout-pay__option">
-						<input type="radio" name="payment" value="Chuyển khoản" @checked(old('payment') === 'Chuyển khoản')>
-						<span class="jm-checkout-pay__text">
-							Chuyển khoản ngân hàng (VietQR)
-							<span class="jm-checkout-pay__hint">Quét mã QR sau khi xác nhận đơn</span>
 						</span>
 					</label>
 				</div>

@@ -213,6 +213,32 @@ div.col-md-3:has(form) {
     line-height: 1.25 !important;
 }
 
+/* Cột thông tin PDP: cùng font display với tên SP (Cormorant). */
+.jm-pdp-info-sticky {
+    font-family: var(--wf-display);
+    font-weight: 400;
+    letter-spacing: 0.02em;
+    -webkit-font-smoothing: antialiased;
+}
+
+.jm-pdp-info-sticky .style2-product-title,
+.jm-pdp-info-sticky .style2-product-desc,
+.jm-pdp-info-sticky .style2-product-desc *,
+.jm-pdp-info-sticky .style2-sku,
+.jm-pdp-info-sticky .style2-sku strong,
+.jm-pdp-info-sticky .style2-price-block,
+.jm-pdp-info-sticky .style2-price-current,
+.jm-pdp-info-sticky .style2-meta-item,
+.jm-pdp-info-sticky .style2-meta-item strong,
+.jm-pdp-info-sticky .style2-attr-title,
+.jm-pdp-info-sticky .style2-rect-box,
+.jm-pdp-info-sticky .style2-qty-wrapper,
+.jm-pdp-info-sticky .style2-qty-btn,
+.jm-pdp-info-sticky .style2-qty-input,
+.jm-pdp-info-sticky .style2-btn-addcart {
+    font-family: inherit !important;
+}
+
 .style2-sku {
     font-size: 12px;
     color: #8a8a8a;
@@ -275,10 +301,11 @@ div.col-md-3:has(form) {
 }
 
 .style2-product-desc {
-    font-size: 14px;
-    color: #444;
+    font-size: 18px;
+    color: var(--wf-muted);
     line-height: 1.75 !important;
     margin-bottom: 1.25rem;
+    -webkit-font-smoothing: antialiased;
 }
 
 .style2-product-desc p {
@@ -286,17 +313,18 @@ div.col-md-3:has(form) {
 }
 
 .style2-product-desc h2 {
-    font-size: clamp(1.125rem, 1.6vw, 1.35rem);
+    font-size: clamp(1.4375rem, 1.8vw, 1.6875rem);
     font-weight: 500;
-    color: #222;
+    color: var(--wf-text);
     margin: 0 0 0.75rem;
     line-height: 1.35;
+    letter-spacing: 0.02em;
 }
 
 .style2-product-desc h3 {
-    font-size: 14px;
+    font-size: clamp(1.1875rem, 1.4vw, 1.3125rem);
     font-weight: 500;
-    color: #333;
+    color: var(--wf-text);
     margin: 1rem 0 0.5rem;
     letter-spacing: 0.02em;
     text-transform: none;
@@ -324,7 +352,7 @@ div.col-md-3:has(form) {
 }
 
 .style2-meta-item {
-    font-size: 13px;
+    font-size: 16px;
     margin-bottom: 6px !important;
     color: #555;
 }

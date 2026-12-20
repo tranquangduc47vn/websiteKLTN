@@ -84,6 +84,6 @@
 	</div>
 	<script src="{{ url('assets/admin/js/bootstrap5.bundle.min.js') }}"></script>
 	{!! \App\Support\Storefront\Csrf::injectScript() !!}
-	<script src="{{ url('assets/admin/js/admin-layout.js') }}?v=10"></script>
+	<script src="{{ url('assets/admin/js/admin-layout.js') }}?v=11"></script>
 </body>
 </html>

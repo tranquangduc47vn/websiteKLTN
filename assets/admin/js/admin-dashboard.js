@@ -1,5 +1,5 @@
 /**
- * Admin dashboard — filter khoảng ngày + Chart.js (doanh thu) + KPI loading skeleton
+ * Admin dashboard — filter khoảng ngày + Chart.js 4 + KPI loading skeleton
  */
 (function () {
 	'use strict';
@@ -89,27 +89,65 @@
 
 	var revCtx = document.getElementById('admChartRevenue');
 	if (revCtx && revCtx.getContext) {
-		new Chart(revCtx.getContext('2d')).Line({
-			labels: cfg.labels || [],
-			datasets: [{
-				label: 'Doanh thu',
-				fillColor: 'rgba(37, 99, 235, 0.12)',
-				strokeColor: '#2563eb',
-				pointColor: '#2563eb',
-				pointStrokeColor: '#ffffff',
-				pointHighlightFill: '#ffffff',
-				pointHighlightStroke: '#2563eb',
-				data: cfg.revenue || [],
-			}],
-		}, {
-			responsive: true,
-			maintainAspectRatio: false,
-			animation: false,
-			scaleBeginAtZero: true,
-			bezierCurve: true,
-			datasetFill: true,
-			scaleShowGridLines: true,
-			tooltipTemplate: '<%if (label){%><%=label%>: <%}%><%= value %> ₫',
+		new Chart(revCtx.getContext('2d'), {
+			type: 'line',
+			data: {
+				labels: cfg.labels || [],
+				datasets: [{
+					label: 'Doanh thu',
+					data: cfg.revenue || [],
+					borderColor: '#2563eb',
+					backgroundColor: 'rgba(37, 99, 235, 0.12)',
+					fill: true,
+					tension: 0.25,
+				}],
+			},
+			options: {
+				responsive: true,
+				maintainAspectRatio: false,
+				animation: false,
+				scales: { y: { beginAtZero: true } },
+			},
+		});
+	}
+
+	var ordersCtx = document.getElementById('admChartOrders');
+	if (ordersCtx && ordersCtx.getContext) {
+		new Chart(ordersCtx.getContext('2d'), {
+			type: 'bar',
+			data: {
+				labels: cfg.labels || [],
+				datasets: [{
+					label: 'Số đơn',
+					data: cfg.orders || [],
+					backgroundColor: 'rgba(15, 118, 110, 0.7)',
+				}],
+			},
+			options: {
+				responsive: true,
+				maintainAspectRatio: false,
+				animation: false,
+				scales: { y: { beginAtZero: true, ticks: { precision: 0 } } },
+			},
+		});
+	}
+
+	var statusCtx = document.getElementById('admChartStatus');
+	if (statusCtx && statusCtx.getContext) {
+		new Chart(statusCtx.getContext('2d'), {
+			type: 'doughnut',
+			data: {
+				labels: cfg.statusLabels || [],
+				datasets: [{
+					data: cfg.statusValues || [],
+					backgroundColor: ['#f59e0b', '#2563eb', '#0f766e', '#16a34a', '#dc2626'],
+				}],
+			},
+			options: {
+				responsive: true,
+				maintainAspectRatio: false,
+				animation: false,
+			},
 		});
 	}
 })();

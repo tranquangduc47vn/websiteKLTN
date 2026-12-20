@@ -86,6 +86,7 @@ class UserController extends Controller
         private readonly LoyaltyService $loyalty,
         private readonly VoucherService $vouchers,
         private readonly OrderStatusHistoryService $orderHistory,
+        private readonly \App\Services\OrderShipmentService $shipments,
     ) {
     }
 
@@ -398,6 +399,8 @@ class UserController extends Controller
             'transaction' => $transaction,
             'order_lines' => $this->account->orderLines((int) $transaction->id),
             'status_history' => $this->orderHistory->timelineForCustomer((int) $transaction->id),
+            'shipment' => $this->shipments->viewForOrder((int) $transaction->id, false),
+            'return_eligible' => (string) $transaction->status === 'completed',
         ]);
     }
 

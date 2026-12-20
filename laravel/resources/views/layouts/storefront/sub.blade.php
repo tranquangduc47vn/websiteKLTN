@@ -15,7 +15,6 @@
 					$jm_hide_sidebar = in_array($sf_temp ?? null, [
 						"site/cart/index",
 						"site/order/index",
-						"site/order/checkout_qr",
 						"site/user/index.php",
 					], true);
 				@endphp
