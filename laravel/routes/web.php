@@ -511,6 +511,13 @@ Route::prefix('admin')->name('admin.')->group(function () {
         // Tồn kho
         Route::get('inventory', [\App\Http\Controllers\Admin\InventoryController::class, 'index'])->name('inventory.index');
         Route::get('inventory/low-stock', [\App\Http\Controllers\Admin\InventoryController::class, 'lowStock'])->name('inventory.low-stock');
+        Route::get('inventory/reconciliation', [\App\Http\Controllers\Admin\InventoryReconciliationController::class, 'index'])->name('inventory.reconciliation');
+        Route::get('inventory/reconciliation/create', [\App\Http\Controllers\Admin\InventoryReconciliationController::class, 'create'])->name('inventory.reconciliation.create');
+        Route::post('inventory/reconciliation', [\App\Http\Controllers\Admin\InventoryReconciliationController::class, 'store'])->name('inventory.reconciliation.store');
+        Route::get('inventory/reconciliation/{id}', [\App\Http\Controllers\Admin\InventoryReconciliationController::class, 'show'])
+            ->whereNumber('id')->name('inventory.reconciliation.show');
+        Route::post('inventory/reconciliation/{id}/approve', [\App\Http\Controllers\Admin\InventoryReconciliationController::class, 'approve'])
+            ->whereNumber('id')->name('inventory.reconciliation.approve');
         Route::post('inventory/adjust/{id}', [\App\Http\Controllers\Admin\InventoryController::class, 'adjust'])
             ->whereNumber('id')->name('inventory.adjust');
         Route::match(['get', 'post'], 'inventory/{path}', [\App\Http\Controllers\Admin\InventoryController::class, 'handlePath'])

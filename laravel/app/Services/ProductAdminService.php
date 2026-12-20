@@ -2,12 +2,14 @@
 
 namespace App\Services;
 
+use App\Models\Admin;
 use App\Models\Product;
 use App\Models\ProductImage;
 use App\Models\ProductVariant;
 use App\Services\Catalog\ProductAdminMarginValidator;
 use App\Services\Catalog\ProductSalePriceService;
 use App\Services\Catalog\VariantCostPriceHistoryService;
+use App\Support\Admin\AdminPermission;
 use App\Support\Admin\ProductImageStore;
 use App\Support\Catalog\ProductSalePriceStatus;
 use App\Support\HtmlSanitizer;
@@ -679,7 +681,7 @@ class ProductAdminService
                     $update['sale_price'] = $sale;
                 }
             }
-            if (isset($fields['cost_price'])) {
+            if (isset($fields['cost_price']) && $this->adminCanChangeCostPrice($adminId)) {
                 $cost = self::parsePrice($fields['cost_price']);
                 if ($cost >= 0) {
                     $oldCost = (float) $variant->cost_price;
@@ -701,6 +703,17 @@ class ProductAdminService
                 $variant->update($update);
             }
         }
+    }
+
+    private function adminCanChangeCostPrice(?int $adminId): bool
+    {
+        if ($adminId === null || $adminId <= 0) {
+            return false;
+        }
+
+        $admin = Admin::query()->find($adminId);
+
+        return AdminPermission::can($admin, 'product.price');
     }
 
     private function generateSku(int $productId, string $color, string $size): string

@@ -189,19 +189,19 @@
 							<span class="adm-dash-pill adm-dash-pill--warning">{{ (int) $dash['stock_alert_counts']['low'] }} sắp hết hàng</span>
 							<span class="adm-dash-pill adm-dash-pill--danger">{{ (int) $dash['stock_alert_counts']['out'] }} hết hàng</span>
 						</div>
-						<p class="small text-muted">Sản phẩm cần chú ý (ngưỡng ≤ {{ (int) $dash['low_stock_threshold'] }}).</p>
+						<p class="small text-muted">Biến thể sắp hết khi tồn &gt; 0 và tồn ≤ ngưỡng tối thiểu của biến thể.</p>
 						@if (empty($dash['low_stock']))
 							<p class="admin-empty mb-0">Không có cảnh báo tồn kho.</p>
 						@else
 							<ul class="adm-dash-stock-list">
-								@foreach (array_slice($dash['low_stock'], 0, 6) as $product)
+								@foreach (array_slice($dash['low_stock'], 0, 6) as $row)
 									<li class="adm-dash-stock-list__item">
-										<a class="adm-dash-stock-list__name" href="{{ url('admin/products/edit/' . (int) $product->id) }}">{{ $product->name }}</a>
-										<span class="adm-dash-stock-list__qty {{ (int) $product->quantity <= 0 ? 'is-out' : 'is-low' }}">Tồn {{ (int) $product->quantity }}</span>
+										<a class="adm-dash-stock-list__name" href="{{ url('admin/inventory/low-stock?sku=' . urlencode((string) $row->sku)) }}">{{ $row->name }} · {{ $row->sku }}</a>
+										<span class="adm-dash-stock-list__qty is-low">Tồn {{ (int) $row->quantity }}</span>
 									</li>
 								@endforeach
 							</ul>
-							<a class="small" href="{{ url('admin/inventory') }}">Xem kho hàng</a>
+							<a class="small" href="{{ url('admin/inventory/low-stock') }}">Xem cảnh báo tồn kho</a>
 						@endif
 					</div>
 				</div>

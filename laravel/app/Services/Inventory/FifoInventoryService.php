@@ -179,6 +179,39 @@ final class FifoInventoryService
             throw new RuntimeException('Phân bổ FIFO không hợp lệ.');
         }
 
+        $existing = OrderItemCostAllocation::query()
+            ->where('order_item_id', $orderItemId)
+            ->lockForUpdate()
+            ->get();
+        if ($existing->isNotEmpty()) {
+            $allocated = 0;
+            $totalCost = 0.0;
+            $allocRows = [];
+            foreach ($existing as $alloc) {
+                $active = max(0, (int) $alloc->qty - (int) ($alloc->qty_restored ?? 0));
+                $allocated += $active;
+                $lineCost = round((float) $alloc->unit_cost * $active, 2);
+                $totalCost += $lineCost;
+                $allocRows[] = [
+                    'cost_layer_id' => (int) $alloc->cost_layer_id,
+                    'qty' => $active,
+                    'unit_cost' => (float) $alloc->unit_cost,
+                    'line_cost' => $lineCost,
+                ];
+            }
+            if ($allocated !== $qty) {
+                throw new RuntimeException('Dòng đơn #' . $orderItemId . ' đã có phân bổ FIFO, không phân bổ lại.');
+            }
+
+            $totalCost = round($totalCost, 2);
+
+            return [
+                'total_cost' => $totalCost,
+                'unit_cost' => $qty > 0 ? round($totalCost / $qty, 2) : 0.0,
+                'allocations' => $allocRows,
+            ];
+        }
+
         $needed = $qty;
         $totalCost = 0.0;
         $allocRows = [];

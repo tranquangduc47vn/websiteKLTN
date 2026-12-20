@@ -31,12 +31,7 @@ class InventoryController extends Controller
             return $denied;
         }
 
-        $filters = [
-            'name' => trim((string) $request->query('name', '')),
-            'catalog_id' => (int) $request->query('catalog_id', 0),
-            'sku' => trim((string) $request->query('sku', '')),
-            'stock' => (string) $request->query('stock', ''),
-        ];
+        $filters = $this->filtersFromRequest($request);
         $offset = max(0, $offset);
         $query = $this->filtered($filters);
         $total = (int) (clone $query)->count('product_variants.id');
@@ -70,9 +65,37 @@ class InventoryController extends Controller
 
     public function lowStock(Request $request): View|RedirectResponse
     {
-        $request->query->set('stock', 'low');
+        if ($denied = $this->denyView()) {
+            return $denied;
+        }
 
-        return $this->index($request, 0);
+        $filters = $this->filtersFromRequest($request);
+        if ($filters['stock'] === '' || $filters['stock'] === 'ok') {
+            $filters['stock'] = 'alert';
+        }
+
+        $query = $this->filtered($filters);
+        $rows = $query
+            ->orderBy('product_variants.stock')
+            ->orderByDesc('product_variants.id')
+            ->limit(200)
+            ->get([
+                'product_variants.*',
+                'product_variants.color_name as color',
+                'product_variants.size_name as size',
+                'products.name as product_name',
+                'categories.name as catalog_name',
+            ]);
+
+        $admin = Auth::guard('admin')->user();
+
+        return view('admin.inventory.low-stock', [
+            'rows' => $rows,
+            'filters' => $filters,
+            'stats' => $this->stats(),
+            'canCount' => AdminPermission::can($admin, 'inventory.count'),
+            'admin_header_title' => 'Cảnh báo tồn kho',
+        ]);
     }
 
     public function handlePath(Request $request, string $path = ''): View|RedirectResponse
@@ -149,7 +172,22 @@ class InventoryController extends Controller
     }
 
     /**
-     * @param  array{name: string, catalog_id: int, sku: string, stock: string}  $filters
+     * @return array{name: string, catalog_id: int, sku: string, color: string, size: string, stock: string}
+     */
+    private function filtersFromRequest(Request $request): array
+    {
+        return [
+            'name' => trim((string) $request->query('name', '')),
+            'catalog_id' => (int) $request->query('catalog_id', 0),
+            'sku' => trim((string) $request->query('sku', '')),
+            'color' => trim((string) $request->query('color', '')),
+            'size' => trim((string) $request->query('size', '')),
+            'stock' => (string) $request->query('stock', ''),
+        ];
+    }
+
+    /**
+     * @param  array{name: string, catalog_id: int, sku: string, color?: string, size?: string, stock: string}  $filters
      */
     private function filtered(array $filters)
     {
@@ -166,11 +204,25 @@ class InventoryController extends Controller
         if ($filters['sku'] !== '') {
             $query->where('product_variants.sku', 'like', '%' . addcslashes($filters['sku'], '%_\\') . '%');
         }
+        if (($filters['color'] ?? '') !== '') {
+            $query->where('product_variants.color_name', 'like', '%' . addcslashes((string) $filters['color'], '%_\\') . '%');
+        }
+        if (($filters['size'] ?? '') !== '') {
+            $query->where('product_variants.size_name', 'like', '%' . addcslashes((string) $filters['size'], '%_\\') . '%');
+        }
         if ($filters['stock'] === 'out') {
             $query->where('product_variants.stock', '<=', 0);
         } elseif ($filters['stock'] === 'low') {
             $query->where('product_variants.stock', '>', 0)
                 ->whereColumn('product_variants.stock', '<=', 'product_variants.min_stock');
+        } elseif ($filters['stock'] === 'alert') {
+            $query->where(function ($inner) {
+                $inner->where('product_variants.stock', '<=', 0)
+                    ->orWhere(function ($low) {
+                        $low->where('product_variants.stock', '>', 0)
+                            ->whereColumn('product_variants.stock', '<=', 'product_variants.min_stock');
+                    });
+            });
         } elseif ($filters['stock'] === 'ok') {
             $query->where('product_variants.stock', '>', 0);
         }
@@ -181,7 +233,7 @@ class InventoryController extends Controller
     /**
      * Cùng bộ lọc màn tồn kho. Đọc, không ghi.
      *
-     * @param  array{name: string, catalog_id: int, sku: string, stock: string}  $filters
+     * @param  array{name: string, catalog_id: int, sku: string, color?: string, size?: string, stock: string}  $filters
      */
     public function rowsForExport(array $filters, ?int $limit, ?int $offset)
     {

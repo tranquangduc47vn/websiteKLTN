@@ -215,9 +215,6 @@ class InventoryService
         $before = (int) $variant->stock;
         $after = $before + $qty;
         $variant->stock = $after;
-        if ($unitCost > 0) {
-            $variant->cost_price = $unitCost;
-        }
         $variant->save();
 
         $this->writeMovement(

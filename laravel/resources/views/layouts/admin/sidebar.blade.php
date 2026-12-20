@@ -88,7 +88,8 @@
 	$warehouse = [
 		['slug' => 'inventory', 'url' => url('admin/inventory'), 'icon' => 'fa-solid fa-boxes-stacked', 'label' => 'Tồn kho'],
 		['slug' => 'receipts', 'url' => url('admin/receipts'), 'icon' => 'fa-solid fa-dolly', 'label' => 'Nhập Kho'],
-		['slug' => 'inventory-adjust', 'url' => url('admin/inventory/low-stock'), 'icon' => 'fa-solid fa-clipboard-check', 'label' => 'Kiểm kê kho'],
+		['slug' => 'inventory-adjust', 'url' => url('admin/inventory/low-stock'), 'icon' => 'fa-solid fa-clipboard-check', 'label' => 'Cảnh báo tồn'],
+		['slug' => 'inventory-adjust', 'url' => url('admin/inventory/reconciliation'), 'icon' => 'fa-solid fa-scale-balanced', 'label' => 'Đối soát kho'],
 		['slug' => 'stock-movements', 'url' => url('admin/stock-movements'), 'icon' => 'fa-solid fa-clock-rotate-left', 'label' => 'Lịch sử biến động'],
 		['slug' => 'suppliers', 'url' => url('admin/suppliers'), 'icon' => 'fa-solid fa-truck-field', 'label' => 'Nhà cung cấp'],
 	];

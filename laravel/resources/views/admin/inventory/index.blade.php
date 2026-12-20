@@ -7,6 +7,8 @@
 		'name' => $filters['name'] ?? '',
 		'sku' => $filters['sku'] ?? '',
 		'catalog_id' => ($filters['catalog_id'] ?? 0) > 0 ? $filters['catalog_id'] : '',
+		'color' => $filters['color'] ?? '',
+		'size' => $filters['size'] ?? '',
 		'stock' => $filters['stock'] ?? '',
 	], fn ($value) => $value !== '' && $value !== null);
 	$qs = $query === [] ? '' : ('?' . http_build_query($query));
@@ -25,8 +27,12 @@
 		<p class="admin-page-subtitle">Hết hàng khi tồn = 0. Sắp hết khi tồn &gt; 0 và tồn ≤ ngưỡng tối thiểu (mặc định shop: {{ (int) config('stock.default_min_stock', 5) }}, biến thể mới nhận giá trị này). Còn hàng khi tồn &gt; 0.</p>
 	</div>
 	<div class="d-flex flex-wrap gap-2">
+		<a class="btn btn-outline-primary btn-sm" href="{{ url('admin/inventory/low-stock') }}">Cảnh báo tồn</a>
 		<a class="btn btn-outline-primary btn-sm" href="{{ url('admin/receipts') }}">Phiếu nhập</a>
 		<a class="btn btn-outline-primary btn-sm" href="{{ url('admin/stock-movements') }}">Lịch sử biến động</a>
+		@if (! empty($canCount))
+			<a class="btn btn-outline-primary btn-sm" href="{{ url('admin/inventory/reconciliation') }}">Đối soát</a>
+		@endif
 	</div>
 </div>
 <div class="row g-3 mb-3">
@@ -65,6 +71,14 @@
 			<div class="col-12 col-md-2">
 				<label class="form-label" for="inv-sku">SKU</label>
 				<input type="search" name="sku" id="inv-sku" class="form-control" value="{{ $filters['sku'] }}">
+			</div>
+			<div class="col-12 col-md-2">
+				<label class="form-label" for="inv-color">Màu</label>
+				<input type="search" name="color" id="inv-color" class="form-control" value="{{ $filters['color'] ?? '' }}">
+			</div>
+			<div class="col-12 col-md-2">
+				<label class="form-label" for="inv-size">Size</label>
+				<input type="search" name="size" id="inv-size" class="form-control" value="{{ $filters['size'] ?? '' }}">
 			</div>
 			<div class="col-12 col-md-3">
 				<label class="form-label" for="inv-catalog">Danh mục</label>
