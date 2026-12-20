@@ -20,6 +20,7 @@ use App\Services\AuthMailService;
 use App\Services\CartSessionService;
 use App\Services\CheckoutService;
 use App\Services\LoyaltyService;
+use App\Services\OrderStatusHistoryService;
 use App\Services\PasswordResetService;
 use App\Services\VoucherService;
 use App\Support\LegacyPassword;
@@ -84,6 +85,7 @@ class UserController extends Controller
         private readonly AccountService $account,
         private readonly LoyaltyService $loyalty,
         private readonly VoucherService $vouchers,
+        private readonly OrderStatusHistoryService $orderHistory,
     ) {
     }
 
@@ -395,6 +397,7 @@ class UserController extends Controller
         return view('site.user.order_detail', [
             'transaction' => $transaction,
             'order_lines' => $this->account->orderLines((int) $transaction->id),
+            'status_history' => $this->orderHistory->timelineForCustomer((int) $transaction->id),
         ]);
     }
 

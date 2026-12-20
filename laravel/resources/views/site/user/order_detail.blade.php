@@ -101,6 +101,34 @@
 		<p class="jm-account-order-detail__empty">Không có dòng sản phẩm trong đơn này.</p>
 	@endif
 
+	<div class="jm-account-order-detail__history">
+		<h3 class="jm-account-order-detail__items-title">Lịch sử trạng thái</h3>
+		@if (! empty($status_history))
+			<ol class="jm-account-order-detail__timeline">
+				@foreach ($status_history as $event)
+					<li>
+						<p class="jm-account-order-detail__timeline-status">
+							@if (! empty($event['from_label']))
+								{{ $event['from_label'] }} → {{ $event['to_label'] }}
+							@else
+								{{ $event['to_label'] }}
+							@endif
+						</p>
+						<p class="jm-account-order-detail__timeline-meta">
+							{{ $event['changed_at'] }}
+							· {{ $event['actor_label'] }}
+						</p>
+						@if (! empty($event['note']))
+							<p class="jm-account-order-detail__timeline-note">{{ $event['note'] }}</p>
+						@endif
+					</li>
+				@endforeach
+			</ol>
+		@else
+			<p class="jm-account-order-detail__empty">Chưa có lịch sử trạng thái cho đơn này.</p>
+		@endif
+	</div>
+
 	<div class="jm-account-order-detail__summary">
 		@if ($discount > 0 || $voucherCode !== '')
 			<div class="jm-account-order-detail__summary-row">

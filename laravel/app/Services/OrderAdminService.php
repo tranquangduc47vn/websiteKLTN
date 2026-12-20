@@ -21,6 +21,7 @@ class OrderAdminService
         private readonly VariantStockService $stock,
         private readonly LoyaltyService $loyalty,
         private readonly FifoInventoryService $fifo,
+        private readonly OrderStatusHistoryService $history,
     ) {
     }
 
@@ -80,8 +81,10 @@ class OrderAdminService
             if ((string) $order->status !== Transaction::STATUS_NEW) {
                 return 'Chỉ có thể xác nhận đơn đang ở trạng thái chờ xử lý.';
             }
+            $from = (string) $order->status;
             $order->status = Transaction::STATUS_CONFIRMED;
             $order->save();
+            $this->history->record($order, $from, Transaction::STATUS_CONFIRMED);
 
             return null;
         }, 'Xác nhận đơn đặt hàng thành công');
@@ -94,8 +97,10 @@ class OrderAdminService
             if ((string) $order->status !== Transaction::STATUS_CONFIRMED) {
                 return 'Chỉ có thể giao hàng khi đơn đã được xác nhận.';
             }
+            $from = (string) $order->status;
             $order->status = Transaction::STATUS_PACKED;
             $order->save();
+            $this->history->record($order, $from, Transaction::STATUS_PACKED);
 
             return null;
         }, 'Cập nhật trạng thái đơn hàng: Đang giao hàng');
@@ -115,10 +120,12 @@ class OrderAdminService
             if (! in_array($status, [Transaction::STATUS_CONFIRMED, Transaction::STATUS_PACKED], true)) {
                 return 'Đơn cần được xác nhận và chuyển giao trước khi hoàn thành.';
             }
+            $from = (string) $order->status;
             $this->applyBuyed((int) $order->id);
             $order->status = Transaction::STATUS_COMPLETED;
             $order->save();
             $this->loyalty->creditOrderCompleted($order);
+            $this->history->record($order, $from, Transaction::STATUS_COMPLETED);
 
             return null;
         }, 'Đơn đặt hàng đã hoàn thành xuất sắc!');
@@ -140,11 +147,13 @@ class OrderAdminService
             if (in_array($status, [Transaction::STATUS_PACKED, Transaction::STATUS_COMPLETED], true)) {
                 return 'Không thể hủy đơn hàng đã bàn giao cho shipper hoặc đã hoàn thành.';
             }
+            $from = (string) $order->status;
             $this->releaseStock($order, false);
             $this->loyalty->onOrderCancelled($order, false);
             $order->status = Transaction::STATUS_CANCELLED;
             $order->cancel_reason = $reason;
             $order->save();
+            $this->history->record($order, $from, Transaction::STATUS_CANCELLED, $reason);
 
             return null;
         }, 'Đã cập nhật trạng thái đơn hàng: Hủy/Hoàn trả.');

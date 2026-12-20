@@ -56,6 +56,7 @@ class CheckoutService
         private readonly InventoryService $inventory,
         private readonly LoyaltyService $loyalty,
         private readonly FifoInventoryService $fifo,
+        private readonly OrderStatusHistoryService $history,
     ) {
     }
 
@@ -186,6 +187,7 @@ class CheckoutService
                     'voucher_code' => $voucherCode !== '' ? $voucherCode : null,
                     'status' => Transaction::STATUS_NEW,
                 ]);
+                $this->history->record($tx, null, Transaction::STATUS_NEW, 'Khách đặt hàng');
 
                 $isTransfer = $payment === Transaction::PAYMENT_TRANSFER;
                 Payment::query()->create([
@@ -455,12 +457,14 @@ class CheckoutService
                     throw new CheckoutFailedException(self::MSG_CANCEL_STATUS, CheckoutResult::REDIRECT_USER);
                 }
 
+                $from = (string) $fresh->status;
                 $reverseBuyed = ((string) $fresh->status === Transaction::STATUS_COMPLETED);
                 $this->releaseStock($fresh, $reverseBuyed);
                 $this->loyalty->onOrderCancelled($fresh, $reverseBuyed);
                 $fresh->status = Transaction::STATUS_CANCELLED;
                 $fresh->cancel_reason = $reason;
                 $fresh->save();
+                $this->history->record($fresh, $from, Transaction::STATUS_CANCELLED, $reason);
             });
         } catch (CheckoutFailedException $e) {
             return new CheckoutResult(false, $e->getMessage(), $e->redirect, 'fail');

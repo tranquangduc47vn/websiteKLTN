@@ -990,3 +990,38 @@
 		justify-self: start;
 	}
 }
+
+.jm-account-order-detail__history {
+	margin: 0 0 1.25rem;
+}
+
+.jm-account-order-detail__timeline {
+	list-style: none;
+	margin: 0;
+	padding: 0 0 0 14px;
+	border-left: 2px solid #eee;
+}
+
+.jm-account-order-detail__timeline li {
+	position: relative;
+	padding: 0 0 14px 14px;
+}
+
+.jm-account-order-detail__timeline li:last-child {
+	padding-bottom: 0;
+}
+
+.jm-account-order-detail__timeline-status {
+	margin: 0 0 4px;
+	font-size: 13px;
+	font-weight: 600;
+	color: #222;
+}
+
+.jm-account-order-detail__timeline-meta,
+.jm-account-order-detail__timeline-note {
+	margin: 0;
+	font-size: 12px;
+	color: #666;
+	line-height: 1.45;
+}

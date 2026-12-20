@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Transaction;
 use App\Services\OrderAdminService;
+use App\Services\OrderStatusHistoryService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -17,8 +18,10 @@ use Illuminate\View\View;
  */
 class TransactionController extends Controller
 {
-    public function __construct(private readonly OrderAdminService $orders)
-    {
+    public function __construct(
+        private readonly OrderAdminService $orders,
+        private readonly OrderStatusHistoryService $history,
+    ) {
     }
 
     public function index(Request $request, int $offset = 0): View
@@ -72,6 +75,7 @@ class TransactionController extends Controller
         return view('admin.orders.detail', [
             'order' => $order,
             'lines' => $this->orders->lines($id),
+            'status_history' => $this->history->timelineForStaff($id),
             'admin_header_title' => 'Chi tiết đơn đặt hàng',
         ]);
     }

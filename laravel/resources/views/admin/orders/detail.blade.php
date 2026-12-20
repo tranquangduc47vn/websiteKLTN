@@ -114,6 +114,34 @@
 		</table>
 	</div>
 </div>
+<div class="admin-card mb-3">
+	<div class="admin-card-header">Lịch sử trạng thái</div>
+	<div class="table-responsive adm-table-wrap">
+		<table class="table admin-table mb-0">
+			<thead>
+				<tr><th>Thời điểm</th><th>Từ</th><th>Sang</th><th>Người thực hiện</th><th>Ghi chú</th></tr>
+			</thead>
+			<tbody>
+				@forelse (($status_history ?? []) as $event)
+					<tr>
+						<td>{{ $event['changed_at'] }}</td>
+						<td>{{ $event['from_label'] ?: '—' }}</td>
+						<td>{{ $event['to_label'] }}</td>
+						<td>
+							{{ $event['actor_name'] ?: ($event['actor_type'] ?? 'system') }}
+							@if (! empty($event['actor_id']))
+								<span class="text-muted">#{{ (int) $event['actor_id'] }}</span>
+							@endif
+						</td>
+						<td>{{ $event['note'] ?: '—' }}</td>
+					</tr>
+				@empty
+					<tr><td colspan="5">Chưa có lịch sử trạng thái cho đơn này.</td></tr>
+				@endforelse
+			</tbody>
+		</table>
+	</div>
+</div>
 <div class="admin-card">
 	<div class="admin-card-header">Thao tác xử lý đơn hàng</div>
 	<div class="admin-card-body adm-order-actions">
