@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\AI;
 
+use App\Models\Admin;
 use App\Models\AiConversation;
 use App\Models\User;
 use App\Services\Ai\ChatIdleTimeout;
@@ -168,13 +169,14 @@ class ChatIdleTimeoutTest extends LegacyMysqlTestCase
     public function test_customer_can_message_after_staff_ends_conversation(): void
     {
         $user = $this->makeUser();
+        $staff = $this->makeStaff();
         $conversation = $this->openConversation($user, now()->subMinutes(5));
         $conversation->status = 'staff_joined';
-        $conversation->staff_id = 1;
+        $conversation->staff_id = (int) $staff->id;
         $conversation->staff_name = 'NV Test';
         $conversation->save();
 
-        app(\App\Services\Ai\ChatService::class)->end((int) $conversation->id, 1);
+        app(\App\Services\Ai\ChatService::class)->end((int) $conversation->id, (int) $staff->id);
         $conversation->refresh();
         $this->assertSame('closed', $conversation->status);
 
@@ -216,6 +218,16 @@ class ChatIdleTimeoutTest extends LegacyMysqlTestCase
         $this->artisan('migrate', [
             '--path' => 'database/migrations/2026_11_26_200000_add_idle_fields_to_ai_conversations.php',
             '--force' => true,
+        ]);
+    }
+
+    private function makeStaff(): Admin
+    {
+        return Admin::query()->create([
+            'name' => 'Idle Staff',
+            'email' => 'idle.staff.' . Str::lower(Str::random(6)) . '@example.test',
+            'password_hash' => LegacyPassword::hash('Idle-Staff#1'),
+            'level' => Admin::ROLE_MOD,
         ]);
     }
 

@@ -3,6 +3,7 @@
 namespace Tests\Support;
 
 use App\Support\Catalog\ProductSalePriceStatus;
+use App\Support\Catalog\ProductSubmissionStatus;
 use Illuminate\Support\Facades\Schema;
 
 /**
@@ -15,13 +16,20 @@ final class SellableProductFixture
      */
     public static function productAttributes(): array
     {
-        if (! Schema::hasTable('products') || ! Schema::hasColumn('products', 'sale_price_status')) {
+        if (! Schema::hasTable('products')) {
             return [];
         }
 
-        return [
-            'sale_price_status' => ProductSalePriceStatus::APPROVED,
-            'sale_price_approved_at' => now(),
-        ];
+        $attributes = [];
+        if (Schema::hasColumn('products', 'sale_price_status')) {
+            $attributes['sale_price_status'] = ProductSalePriceStatus::APPROVED;
+            $attributes['sale_price_approved_at'] = now();
+        }
+        if (Schema::hasColumn('products', 'submission_status')) {
+            $attributes['submission_status'] = ProductSubmissionStatus::PUBLISHED;
+            $attributes['published_at'] = now();
+        }
+
+        return $attributes;
     }
 }

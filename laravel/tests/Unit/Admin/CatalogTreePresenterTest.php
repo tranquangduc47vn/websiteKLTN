@@ -4,7 +4,7 @@ namespace Tests\Unit\Admin;
 
 use App\Support\Admin\CatalogTreePresenter;
 use Illuminate\Support\Collection;
-use PHPUnit\Framework\TestCase;
+use Tests\TestCase;
 
 class CatalogTreePresenterTest extends TestCase
 {

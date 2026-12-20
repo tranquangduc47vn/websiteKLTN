@@ -2,11 +2,14 @@
 
 namespace Tests\Feature\Catalog;
 
+use App\Models\Admin;
 use App\Models\ProductSubmissionHistory;
 use App\Services\Catalog\ProductSubmissionService;
 use App\Support\Catalog\ProductSubmissionStatus;
+use App\Support\LegacyPassword;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Tests\LegacyMysqlTestCase;
 
 /**
@@ -24,12 +27,14 @@ class ProductSubmissionMysqlConcurrencyTest extends LegacyMysqlTestCase
         $productId = $this->insertPendingProduct();
         $svc = app(ProductSubmissionService::class);
         $product = \App\Models\Product::query()->findOrFail($productId);
+        $firstAdmin = $this->makeAdmin();
+        $secondAdmin = $this->makeAdmin();
 
         $pdoA = DB::connection()->getPdo();
         $pdoB = DB::connection()->getPdo(); // cùng pool — mô phỏng tuần tự gắt; true parallel cần 2 process
 
-        $first = $svc->approveContent($product, 1);
-        $second = $svc->approveContent($product->fresh(), 2);
+        $first = $svc->approveContent($product, (int) $firstAdmin->id);
+        $second = $svc->approveContent($product->fresh(), (int) $secondAdmin->id);
 
         $this->assertTrue($first['ok']);
         $this->assertFalse($second['ok']);
@@ -68,5 +73,15 @@ class ProductSubmissionMysqlConcurrencyTest extends LegacyMysqlTestCase
         }
 
         return $id;
+    }
+
+    private function makeAdmin(): Admin
+    {
+        return Admin::query()->create([
+            'name' => 'Conc Admin',
+            'email' => 'conc.admin.' . Str::lower(Str::random(6)) . '@example.test',
+            'password_hash' => LegacyPassword::hash('Conc-Admin#1'),
+            'level' => Admin::ROLE_ADMIN,
+        ]);
     }
 }

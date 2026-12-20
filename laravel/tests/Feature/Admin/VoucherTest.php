@@ -7,11 +7,13 @@ use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\User;
 use App\Models\Voucher;
+use App\Services\InventoryService;
 use App\Support\LegacyPassword;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Tests\Support\SellableProductFixture;
 
 class VoucherTest extends AdminTestCase
 {
@@ -293,7 +295,7 @@ class VoucherTest extends AdminTestCase
 
     private function makeProduct(): Product
     {
-        $product = Product::query()->create([
+        $product = Product::query()->create(array_merge([
             'category_id' => (int) DB::table('categories')->orderBy('id')->value('id'),
             'name' => 'B12 Product ' . Str::lower(Str::random(4)),
             'content' => '',
@@ -305,17 +307,18 @@ class VoucherTest extends AdminTestCase
             'sold_count' => 0,
             'rating_total' => 0,
             'rating_count' => 0,
-        ]);
-        ProductVariant::query()->create([
+        ], SellableProductFixture::productAttributes()));
+        $variant = ProductVariant::query()->create([
             'product_id' => $product->id,
             'sku' => 'B12-' . $product->id,
             'color_name' => 'Đen',
             'size_name' => 'M',
             'cost_price' => 0,
-            'stock' => 10,
+            'stock' => 0,
             'min_stock' => 1,
             'status' => 'active',
         ]);
+        app(InventoryService::class)->adjustStock((int) $variant->id, 10, 'B12 voucher fixture FIFO layer', 0);
         $this->productIds[] = (int) $product->id;
 
         return $product;
