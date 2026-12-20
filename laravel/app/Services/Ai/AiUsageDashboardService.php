@@ -4,6 +4,7 @@ namespace App\Services\Ai;
 
 use App\Models\AiModel;
 use App\Models\AiUsageLog;
+use App\Support\Admin\ReportPeriod;
 use App\Support\Ai\AiProviderType;
 use App\Support\Ai\AiUsageDashboardCache;
 use App\Support\Ai\AiUsageFeature;
@@ -38,7 +39,9 @@ class AiUsageDashboardService
             SUM(COALESCE(input_tokens, 0)) as input_tokens,
             SUM(COALESCE(output_tokens, 0)) as output_tokens,
             SUM(COALESCE(total_tokens, 0)) as total_tokens,
-            SUM(COALESCE(cached_tokens, 0)) as cached_tokens
+            SUM(COALESCE(cached_tokens, 0)) as cached_tokens,
+            SUM(CASE WHEN input_tokens IS NOT NULL OR output_tokens IS NOT NULL OR total_tokens IS NOT NULL THEN 1 ELSE 0 END) as actual_token_rows,
+            AVG(duration_ms) as avg_duration_ms
         ')->first();
 
         $costUsd = 0.0;
@@ -69,6 +72,10 @@ class AiUsageDashboardService
             'total_tokens' => (int) ($row->total_tokens ?? 0),
             'estimated_cost_usd' => $costAvailable ? round($costUsd, 4) : null,
             'estimated_cost_label' => $costAvailable ? 'Ước tính (USD)' : 'Chưa có dữ liệu giá',
+            'actual_token_rows' => (int) ($row->actual_token_rows ?? 0),
+            'avg_duration_ms' => (int) round((float) ($row->avg_duration_ms ?? 0)),
+            'token_source_label' => 'Token thực tế do provider trả về. Không ước tính khi thiếu metadata.',
+            'cost_kind_label' => 'Chi phí ước tính. Không có chi phí thực tế đã xác minh.',
         ];
     }
 
@@ -137,7 +144,7 @@ class AiUsageDashboardService
     public function parseFilters(array $input): array
     {
         $preset = (string) ($input['preset'] ?? 'month');
-        $now = Carbon::now();
+        $now = Carbon::now(ReportPeriod::TZ);
         $from = $now->copy()->startOfDay();
         $to = $now->copy()->endOfDay();
 
@@ -153,10 +160,10 @@ class AiUsageDashboardService
             $fromIn = trim((string) ($input['date_from'] ?? ''));
             $toIn = trim((string) ($input['date_to'] ?? ''));
             if ($fromIn !== '') {
-                $from = Carbon::parse($fromIn)->startOfDay();
+                $from = Carbon::parse($fromIn, ReportPeriod::TZ)->startOfDay();
             }
             if ($toIn !== '') {
-                $to = Carbon::parse($toIn)->endOfDay();
+                $to = Carbon::parse($toIn, ReportPeriod::TZ)->endOfDay();
             }
         }
 
@@ -253,7 +260,10 @@ class AiUsageDashboardService
      */
     private function baseQuery(array $filters): Builder
     {
-        $q = AiUsageLog::query()->whereBetween('created_at', [$filters['from'], $filters['to']]);
+        $q = AiUsageLog::query()->whereBetween('created_at', [
+            $filters['from']->copy()->timezone('UTC'),
+            $filters['to']->copy()->timezone('UTC'),
+        ]);
         if ($filters['model_id'] !== '') {
             $q->where('model_id', $filters['model_id']);
         }

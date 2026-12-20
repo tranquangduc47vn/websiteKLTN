@@ -53,6 +53,12 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(30)->by($actor);
         });
 
+        RateLimiter::for('ai-admin', function (Request $request) {
+            $actor = (string) ($request->user('admin')?->id ?? $request->ip());
+
+            return Limit::perMinute(20)->by('admin-ai|' . $actor);
+        });
+
         // Du lieu dung chung cho toan bo trang storefront (port MY_Controller::__construct()).
         View::composer(StorefrontComposer::$views, StorefrontComposer::class);
         View::composer(AdminComposer::$views, AdminComposer::class);

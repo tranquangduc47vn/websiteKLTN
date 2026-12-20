@@ -10,6 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
+use InvalidArgumentException;
 
 /**
  * Port admin/Export. GET như CI3. Chỉ ROLE_ADMIN. Không ghi dữ liệu nghiệp vụ.
@@ -58,6 +59,10 @@ class ExportController extends Controller
             abort(403, 'Bạn không có quyền xuất báo cáo.');
         }
 
-        return $reports->definition($module, $request->query());
+        try {
+            return $reports->definition($module, $request->query());
+        } catch (InvalidArgumentException $e) {
+            abort(422, $e->getMessage());
+        }
     }
 }

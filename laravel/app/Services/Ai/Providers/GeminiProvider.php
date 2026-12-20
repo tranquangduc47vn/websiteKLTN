@@ -237,9 +237,11 @@ class GeminiProvider implements AiProviderInterface
                 return 'Sai hoặc không tồn tại Model ID. Chọn lại từ danh sách Gemini sau khi kiểm tra API Key.';
             }
 
-            return mb_strlen($apiMessage) > 220
-                ? mb_substr($apiMessage, 0, 217) . '…'
-                : $apiMessage;
+            $safe = preg_replace('/AIza[0-9A-Za-z_\-]{8,}/', '[đã ẩn]', $apiMessage) ?? $apiMessage;
+
+            return mb_strlen($safe) > 220
+                ? mb_substr($safe, 0, 217) . '…'
+                : $safe;
         }
 
         return match ($code) {

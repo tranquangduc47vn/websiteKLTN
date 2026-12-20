@@ -499,6 +499,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::middleware('admin.permission:product.manage')->group(function () {
             Route::get('products', [\App\Http\Controllers\Admin\ProductController::class, 'index'])->name('products.index');
             Route::post('products/ai-description', [\App\Http\Controllers\Admin\ProductController::class, 'generateDescription'])
+                ->middleware('throttle:ai-admin')
                 ->name('products.ai-description');
             Route::match(['get', 'post'], 'products/{path}', [\App\Http\Controllers\Admin\ProductController::class, 'handlePath'])
                 ->where('path', '.*')->name('products.path');
@@ -633,12 +634,15 @@ Route::prefix('admin')->name('admin.')->group(function () {
             Route::get('ai-models', [\App\Http\Controllers\Admin\AiModelController::class, 'index'])->name('admin.ai-models.index');
             Route::get('ai-models/create', [\App\Http\Controllers\Admin\AiModelController::class, 'create']);
             Route::post('ai-models', [\App\Http\Controllers\Admin\AiModelController::class, 'store']);
-            Route::post('ai-models/discover', [\App\Http\Controllers\Admin\AiModelController::class, 'discoverModels']);
+            Route::post('ai-models/discover', [\App\Http\Controllers\Admin\AiModelController::class, 'discoverModels'])
+                ->middleware('throttle:ai-admin');
             Route::get('ai-models/{id}/edit', [\App\Http\Controllers\Admin\AiModelController::class, 'edit'])->whereNumber('id');
             Route::post('ai-models/{id}', [\App\Http\Controllers\Admin\AiModelController::class, 'update'])->whereNumber('id');
             Route::delete('ai-models/{id}/delete', [\App\Http\Controllers\Admin\AiModelController::class, 'destroy'])->whereNumber('id');
             Route::post('ai-models/{id}/default', [\App\Http\Controllers\Admin\AiModelController::class, 'setDefault'])->whereNumber('id');
-            Route::post('ai-models/{id}/test', [\App\Http\Controllers\Admin\AiModelController::class, 'testConnection'])->whereNumber('id');
+            Route::post('ai-models/{id}/test', [\App\Http\Controllers\Admin\AiModelController::class, 'testConnection'])
+                ->middleware('throttle:ai-admin')
+                ->whereNumber('id');
             Route::post('ai-models/bindings', [\App\Http\Controllers\Admin\AiModelController::class, 'saveBindings']);
             Route::get('ai-usage', [\App\Http\Controllers\Admin\AiUsageController::class, 'index'])->name('admin.ai-usage');
         });

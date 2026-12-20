@@ -104,6 +104,8 @@
 		@else
 			<p class="mb-0 text-muted">{{ $summary['estimated_cost_label'] }}</p>
 		@endif
+		<p class="small text-muted mb-0 mt-2">{{ $summary['cost_kind_label'] ?? 'Chi phí ước tính. Không có chi phí thực tế đã xác minh.' }}</p>
+		<p class="small text-muted mb-0">{{ $summary['token_source_label'] ?? 'Token thực tế do provider trả về.' }} Request có token thực tế: {{ number_format($summary['actual_token_rows'] ?? 0) }}. Thời gian xử lý trung bình: {{ number_format($summary['avg_duration_ms'] ?? 0) }} ms.</p>
 	</div>
 </div>
 
@@ -179,6 +181,7 @@
 						<th>Model</th>
 						<th class="text-end">Input</th>
 						<th class="text-end">Output</th>
+						<th class="text-end">Thời gian (ms)</th>
 						<th>Trạng thái</th>
 					</tr>
 				</thead>
@@ -190,6 +193,7 @@
 							<td><code class="small">{{ $log->model_id }}</code></td>
 							<td class="text-end">{{ $log->input_tokens !== null ? number_format($log->input_tokens) : '—' }}</td>
 							<td class="text-end">{{ $log->output_tokens !== null ? number_format($log->output_tokens) : '—' }}</td>
+							<td class="text-end">{{ $log->duration_ms !== null ? number_format($log->duration_ms) : '—' }}</td>
 							<td>
 								@if ($log->success)
 									<span class="badge text-bg-success">OK</span>
@@ -199,7 +203,7 @@
 							</td>
 						</tr>
 					@empty
-						<tr><td colspan="6" class="text-center text-muted py-4">Chưa có log trong khoảng thời gian đã chọn.</td></tr>
+						<tr><td colspan="7" class="text-center text-muted py-4">Chưa có log trong khoảng thời gian đã chọn.</td></tr>
 					@endforelse
 				</tbody>
 			</table>
