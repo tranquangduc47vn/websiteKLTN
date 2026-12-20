@@ -265,13 +265,16 @@
 		<div class="row g-3 mb-3">
 			<div class="col-md-3"><div class="stat-label">Doanh thu hàng bán</div><div class="stat-value" data-merchandise="{{ $page['merchandise_revenue'] }}">{{ number_format($page['merchandise_revenue']) }}</div></div>
 			<div class="col-md-3"><div class="stat-label">Giá vốn hàng đã bán</div><div class="stat-value" data-cogs="{{ $page['cogs'] }}">{{ $page['cogs_available'] ? number_format($page['cogs']) : 'Chưa có allocation' }}</div></div>
-			<div class="col-md-3"><div class="stat-label">Lợi nhuận gộp</div><div class="stat-value" data-gross="{{ (int) ($page['gross_profit'] ?? 0) }}">{{ $page['gross_profit'] === null ? '—' : number_format($page['gross_profit']) }}</div></div>
+			<div class="col-md-3"><div class="stat-label">Lợi nhuận gộp</div><div class="stat-value" data-gross="{{ $page['gross_profit'] === null ? '' : (int) $page['gross_profit'] }}">{{ $page['gross_profit'] === null ? 'Chưa đầy đủ' : number_format($page['gross_profit']) }}</div></div>
 			<div class="col-md-3"><div class="stat-label">Giá trị tồn FIFO</div><div class="stat-value" data-inventory-value="{{ $page['inventory_value'] }}">{{ $page['inventory_value_available'] ? number_format($page['inventory_value']) : '—' }}</div></div>
 		</div>
 		<p class="small mb-1">Giá vốn gốc × tồn hiện tại: {{ number_format($page['original_cost_stock']) }} VNĐ. Số này khác giá trị FIFO còn lại.</p>
 		<p class="small mb-1">Lợi nhuận gộp = doanh thu hàng bán hợp lệ − giá vốn FIFO. Đây không phải lợi nhuận ròng.</p>
 		<p class="small mb-1">Chưa có dữ liệu chi phí vận hành, vận chuyển, marketing hoặc chi phí khác nên chưa tính được lợi nhuận ròng.</p>
 		<p class="small mb-0">Có {{ (int) $page['trace_gap_variants'] }} biến thể có lịch sử stock movement không khớp tồn hiện tại. Báo cáo không tự tạo movement hay điều chỉnh cost layer. Dòng hoàn thành thiếu allocation: {{ (int) $page['missing_allocations'] }}.</p>
+		@if (empty($page['cogs_complete']))
+			<p class="small mb-0">Lợi nhuận gộp chưa đầy đủ vì thiếu dữ liệu FIFO. Hệ thống không suy diễn giá vốn.</p>
+		@endif
 	</div>
 	<div class="table-responsive adm-table-wrap">
 		<table class="table admin-table mb-0">
@@ -300,25 +303,25 @@
 	if (!canvas || typeof Chart === 'undefined') {
 		return;
 	}
-	new Chart(canvas.getContext('2d')).Line({
-		labels: @json(array_values($page['chart_labels'])),
-		datasets: [{
-			label: 'Doanh thu',
-			fillColor: 'rgba(37, 99, 235, 0.12)',
-			strokeColor: '#2563eb',
-			pointColor: '#2563eb',
-			pointStrokeColor: '#ffffff',
-			pointHighlightFill: '#ffffff',
-			pointHighlightStroke: '#2563eb',
-			data: @json(array_map('floatval', array_values($page['chart']))),
-		}],
-	}, {
-		responsive: true,
-		maintainAspectRatio: false,
-		animation: false,
-		scaleBeginAtZero: true,
-		bezierCurve: true,
-		datasetFill: true,
+	new Chart(canvas.getContext('2d'), {
+		type: 'line',
+		data: {
+			labels: @json(array_values($page['chart_labels'])),
+			datasets: [{
+				label: 'Doanh thu',
+				data: @json(array_map('floatval', array_values($page['chart']))),
+				borderColor: '#2563eb',
+				backgroundColor: 'rgba(37, 99, 235, 0.12)',
+				fill: true,
+				tension: 0.25,
+			}],
+		},
+		options: {
+			responsive: true,
+			maintainAspectRatio: false,
+			animation: false,
+			scales: { y: { beginAtZero: true } },
+		},
 	});
 })();
 </script>

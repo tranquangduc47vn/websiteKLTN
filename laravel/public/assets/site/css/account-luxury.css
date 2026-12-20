@@ -995,6 +995,13 @@
 	margin: 0 0 1.25rem;
 }
 
+.jm-account-order-detail__shipment-status {
+	margin: 0 0 8px;
+	font-size: 14px;
+	font-weight: 600;
+	color: #222;
+}
+
 .jm-account-order-detail__timeline {
 	list-style: none;
 	margin: 0;

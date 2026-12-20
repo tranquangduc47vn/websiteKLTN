@@ -21,10 +21,6 @@ return Application::configure(basePath: dirname(__DIR__))
             \App\Http\Middleware\SyncCartSession::class,
             \App\Http\Middleware\SecurityHeaders::class,
         ]);
-
-        $middleware->validateCsrfTokens(except: [
-            'payment/webhook/sepay',
-        ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->respond(function (\Symfony\Component\HttpFoundation\Response $response) {

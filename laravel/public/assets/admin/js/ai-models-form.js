@@ -124,10 +124,11 @@
 		var key = $('api_key');
 		var modelId = $('model_id');
 		if (!editing) return true;
+		var keyTouched = key ? key.value.trim() !== '' : false;
 		return (
 			(cfg.editProvider && provider && cfg.editProvider !== provider.value) ||
 			(cfg.editModelId && modelId && cfg.editModelId !== modelId.value) ||
-			(key && key.value.trim() !== '')
+			keyTouched
 		);
 	}
 
@@ -146,14 +147,34 @@
 		btn.textContent = show ? 'Ẩn' : 'Hiện';
 	}
 
+	function resolveDiscoverKey() {
+		var key = $('api_key');
+		var keyVal = key ? String(key.value || '').trim() : '';
+		if (keyVal !== '') {
+			return keyVal;
+		}
+		if (cfg.isEdit && cfg.editHasStoredKey && cfg.editConfigId) {
+			return { useStored: true, configId: cfg.editConfigId };
+		}
+		return '';
+	}
+
 	function discover() {
 		var provider = $('provider');
-		var key = $('api_key');
 		var btn = $('admAiDiscoverBtn');
-		if (!provider || !key || !discoverUrl) return;
-		var body = new URLSearchParams(
-			window.appendCsrf ? window.appendCsrf({ provider: provider.value, api_key: key.value }) : { provider: provider.value, api_key: key.value }
-		);
+		if (!provider || !discoverUrl) return;
+		var resolved = resolveDiscoverKey();
+		if (resolved === '' || resolved === null) {
+			setStatus('warning', 'Nhập API Key mới hoặc dùng key đã lưu (tích «Đổi API Key» nếu cần đổi).');
+			return;
+		}
+		var params = { provider: provider.value, api_key: '' };
+		if (typeof resolved === 'object' && resolved.useStored) {
+			params.ai_model_id = String(resolved.configId);
+		} else {
+			params.api_key = resolved;
+		}
+		var body = new URLSearchParams(window.appendCsrf ? window.appendCsrf(params) : params);
 		btn.disabled = true;
 		setStatus('info', '<i class="fa-solid fa-spinner fa-spin"></i> Đang kiểm tra API Key và lấy danh sách model…');
 		fetch(discoverUrl, {
@@ -194,9 +215,13 @@
 				proofToken = data.proof_token || '';
 				var proofInput = $('discovery_proof');
 				if (proofInput) proofInput.value = proofToken;
-				selectedId = '';
 				var hidden = $('model_id');
-				if (hidden) hidden.value = '';
+				var keepId = hidden && hidden.value ? hidden.value : '';
+				if (!keepId && cfg.isEdit && cfg.editModelId) {
+					keepId = cfg.editModelId;
+				}
+				selectedId = keepId;
+				if (hidden) hidden.value = keepId;
 				var panel = $('admAiModelPanel');
 				if (panel) panel.hidden = false;
 				pickDefaultAfterDiscover();
@@ -228,6 +253,18 @@
 		}
 		syncProofFromDom();
 
+		var changeKey = $('admAiChangeKey');
+		var keyWrap = $('admAiKeyInputWrap');
+		if (changeKey && keyWrap) {
+			changeKey.addEventListener('change', function () {
+				keyWrap.hidden = !changeKey.checked;
+				var key = $('api_key');
+				if (key && !changeKey.checked) {
+					key.value = '';
+				}
+			});
+		}
+
 		var search = $('admAiModelSearch');
 		if (search) {
 			search.addEventListener('input', function () {
@@ -245,6 +282,9 @@
 		if (form) {
 			form.addEventListener('submit', function (e) {
 				if (!configNeedsDiscovery()) {
+					return;
+				}
+				if (cfg.editHasVerifiedModel && modelIdFromDom() === String(cfg.editModelId || '')) {
 					return;
 				}
 				if (!modelIdFromDom()) {

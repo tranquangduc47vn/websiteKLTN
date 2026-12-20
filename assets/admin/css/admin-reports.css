@@ -1,0 +1,65 @@
+.adm-report-group { margin-bottom: 1.5rem; }
+.adm-report-group__title {
+	font-size: 0.8rem;
+	text-transform: uppercase;
+	letter-spacing: 0.08em;
+	color: #64748b;
+	margin-bottom: 0.75rem;
+}
+.adm-report-grid {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 0.85rem;
+}
+.adm-report-card {
+	display: block;
+	background: #fff;
+	border: 1px solid #e2e8f0;
+	border-radius: 14px;
+	padding: 1rem 1.1rem;
+	text-decoration: none;
+	color: inherit;
+	box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px rgba(15, 23, 42, 0.06);
+}
+.adm-report-card__title { font-weight: 700; margin-bottom: 0.35rem; }
+.adm-report-card__summary { color: #64748b; font-size: 0.875rem; min-height: 2.6em; }
+.adm-report-card__badge { color: #b45309; font-weight: 650; font-size: 0.8125rem; }
+.adm-report-card__ready { color: #0f766e; font-size: 0.8125rem; }
+.adm-report-kpi {
+	background: #fff;
+	border: 1px solid #e2e8f0;
+	border-radius: 14px;
+	padding: 0.9rem 1rem;
+}
+.adm-report-kpi__label { color: #64748b; font-size: 0.8rem; }
+.adm-report-kpi__value { font-size: 1.2rem; font-weight: 700; }
+.adm-report-conditions { display: flex; flex-wrap: wrap; gap: 0.75rem; color: #475569; font-size: 0.8125rem; }
+.adm-report-undeployed {
+	background: #fff7ed;
+	border: 1px solid #fdba74;
+	color: #9a3412;
+	border-radius: 14px;
+	padding: 1.25rem;
+	font-weight: 700;
+}
+.adm-report-pager { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.adm-report-pager a {
+	padding: 0.25rem 0.6rem;
+	border: 1px solid #e2e8f0;
+	border-radius: 8px;
+	text-decoration: none;
+}
+.adm-report-pager a.is-active { background: #2563eb; color: #fff; border-color: #2563eb; }
+.adm-report-loading { margin-bottom: 0.75rem; color: #2563eb; font-weight: 650; }
+.adm-report-history-filter { display: inline-block; margin: 0 0.35rem 0.25rem 0; padding: 0.1rem 0.4rem; background: #f1f5f9; border-radius: 6px; font-size: 0.75rem; }
+.adm-report-status-ok { color: #0f766e; font-weight: 700; }
+.adm-report-status-fail { color: #b91c1c; font-weight: 700; }
+.adm-report-history-filter { display: inline-block; margin: 0 0.35rem 0.25rem 0; padding: 0.1rem 0.4rem; background: #f1f5f9; border-radius: 6px; font-size: 0.75rem; }
+.adm-report-status-ok { color: #0f766e; font-weight: 700; }
+.adm-report-status-fail { color: #b91c1c; font-weight: 700; }
+@media (max-width: 991px) {
+	.adm-report-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 575px) {
+	.adm-report-grid { grid-template-columns: 1fr; }
+}

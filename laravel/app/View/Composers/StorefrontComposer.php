@@ -32,6 +32,12 @@ class StorefrontComposer
 
     public function compose(View $view): void
     {
+        // CSRF partials live under layouts.storefront.partials.* and also match
+        // layouts.storefront.*. They must not pull flash or load catalog data.
+        if (str_starts_with($view->name(), 'layouts.storefront.partials.')) {
+            return;
+        }
+
         $request = request();
 
         // Composer chạy cho từng view/partial của trang: chỉ query một lần mỗi request.

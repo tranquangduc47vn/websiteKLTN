@@ -99,6 +99,7 @@
 					<th>Giá tiền</th>
 					<th>Hình thức</th>
 					<th>Trạng thái</th>
+					<th>Vận chuyển</th>
 					<th></th>
 				</tr>
 			</thead>
@@ -115,10 +116,11 @@
 						<td class="adm-price">{{ number_format((float) $row->amount, 0, ',', '.') }} VNĐ</td>
 						<td><span class="adm-pay {{ $pay === 'Chuyển khoản' ? 'adm-pay--transfer' : '' }}">{{ $pay }}</span></td>
 						<td><span class="admin-status-badge {{ $tones[$key] ?? 'admin-status-0' }}">{{ $labels[$key] ?? 'Đang chờ' }}</span></td>
+						<td>{{ \App\Support\Admin\ShipmentStatus::label($row->shipment_status ?? null) }}</td>
 						<td><a class="btn btn-sm btn-outline-primary" href="{{ url('admin/orders/detail/'.$row->id) }}">Chi tiết</a></td>
 					</tr>
 				@empty
-					<tr><td colspan="7" class="admin-empty">Không có đơn hàng.</td></tr>
+					<tr><td colspan="8" class="admin-empty">Không có đơn hàng.</td></tr>
 				@endforelse
 			</tbody>
 		</table>

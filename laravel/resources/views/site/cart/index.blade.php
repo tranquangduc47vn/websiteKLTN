@@ -6,7 +6,7 @@
     $cartAsset = \App\Support\Storefront\Shop::assetUrl("");
 @endphp
 <link rel="stylesheet" href="{{ $cartAsset }}css/cart-luxury.css?v=17">
-<link rel="stylesheet" href="{{ $cartAsset }}css/stock-notice-modal.css?v=1">
+<link rel="stylesheet" href="{{ $cartAsset }}css/stock-notice-modal.css?v=2">
 
 <div class="col-xs-12 col-sm-12 col-md-12 col-lg-12 clearpadding jm-cart-lux">
 	<div class="jm-cart-lux__inner">

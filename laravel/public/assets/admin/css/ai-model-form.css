@@ -2,6 +2,13 @@
 	overflow: visible;
 }
 
+.adm-ai-key-mask {
+	user-select: none;
+	-webkit-user-select: none;
+	cursor: default;
+	letter-spacing: 0.12em;
+}
+
 .adm-ai-model-list-wrap {
 	max-height: 22rem;
 	overflow-y: auto;

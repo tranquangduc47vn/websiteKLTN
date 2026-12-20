@@ -17,11 +17,16 @@
 				<p class="jm-auth-subtitle">Tạo tài khoản để mua sắm tại {{ \App\Support\Storefront\Shop::name() }}</p>
 			</div>
 
-			@if (session('message_success'))
-				<div class="jm-auth-alert jm-auth-alert-success">{{ session('message_success') }}</div>
+			@php
+				$authFlash = \App\Support\Storefront\Flash::all();
+				$authSuccess = session('message_success') ?: ($authFlash['success'] ?? '');
+				$authFail = session('message_fail') ?: ($authFlash['fail'] ?? '');
+			@endphp
+			@if ($authSuccess)
+				<div class="jm-auth-alert jm-auth-alert-success">{{ $authSuccess }}</div>
 			@endif
-			@if (session('message_fail'))
-				<div class="jm-auth-alert jm-auth-alert-error">{{ session('message_fail') }}</div>
+			@if ($authFail)
+				<div class="jm-auth-alert jm-auth-alert-error">{{ $authFail }}</div>
 			@endif
 
 			<form class="jm-auth-form" method="POST" action="{{ route('storefront.user.register.post') }}" novalidate>

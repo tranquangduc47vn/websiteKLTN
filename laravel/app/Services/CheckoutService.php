@@ -12,7 +12,6 @@ use App\Services\Checkout\CheckoutFailedException;
 use App\Services\Checkout\CheckoutResult;
 use App\Services\Inventory\FifoInventoryService;
 use App\Support\Inventory\FifoLayerSource;
-use App\Support\Payment\BankTransfer;
 use App\Support\Storefront\Loyalty;
 use Illuminate\Contracts\Session\Session;
 use Illuminate\Database\QueryException;
@@ -20,7 +19,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
- * Port application/controllers/Order.php (đặt hàng, voucher session, QR access, hủy đơn).
+ * Port application/controllers/Order.php (đặt hàng, voucher session, hủy đơn).
  *
  * Giá / tồn / voucher luôn lấy lại từ DB. Giỏ đi qua CartSessionService (custom_cart).
  */
@@ -37,9 +36,7 @@ class CheckoutService
     public const MSG_COD_SUCCESS = 'Đặt hàng thành công! Đơn hàng của bạn sẽ được thanh toán bằng hình thức COD (Tiền mặt).';
     public const MSG_ORDER_FAIL = 'Đặt hàng thất bại. Vui lòng thử lại sau.';
     public const MSG_STOCK_FAIL = 'Không đủ tồn kho để đặt hàng. Vui lòng giảm số lượng hoặc thử lại sau.';
-    public const MSG_QR_DENIED = 'Không thể xem mã QR cho đơn hàng này.';
-    /** Giữ chuỗi cũ. Response từ chối quyền dùng cùng lối với đơn không tồn tại. */
-    public const MSG_QR_FORBIDDEN = 'Bạn không có quyền xem thông tin thanh toán đơn hàng này.';
+    public const MSG_PAYMENT_COD_ONLY = 'Hiện chỉ hỗ trợ thanh toán khi nhận hàng (COD).';
     public const MSG_CANCEL_MISSING_ID = 'Không tìm thấy mã đơn hàng!';
     public const MSG_CANCEL_MISSING = 'Đơn hàng không tồn tại trên hệ thống!';
     /** Giữ chuỗi cũ. Từ chối hủy đơn trả MSG_CANCEL_MISSING để không xác nhận đơn tồn tại. */
@@ -93,7 +90,9 @@ class CheckoutService
 
         $cartSubtotal = $sanitize['subtotal'];
         $userId = $user ? (int) $user->id : 0;
-        $payment = $this->normalizePayment($input['payment'] ?? '');
+        if (! $this->isCodPayment($input['payment'] ?? '')) {
+            return CheckoutResult::fail(self::MSG_PAYMENT_COD_ONLY, CheckoutResult::REDIRECT_CHECKOUT);
+        }
         $voucherCode = Loyalty::normalizeVoucherCode($input['voucher_code'] ?? '');
 
         if ($voucherCode !== '') {
@@ -155,7 +154,6 @@ class CheckoutService
                 $input,
                 $cartSubtotal,
                 $voucherCode,
-                $payment,
                 $deductByVariant,
                 $orderLines,
                 &$syncProductIds
@@ -189,12 +187,11 @@ class CheckoutService
                 ]);
                 $this->history->record($tx, null, Transaction::STATUS_NEW, 'Khách đặt hàng');
 
-                $isTransfer = $payment === Transaction::PAYMENT_TRANSFER;
                 Payment::query()->create([
                     'order_id' => (int) $tx->id,
-                    'method' => $isTransfer ? Payment::METHOD_BANK : Payment::METHOD_COD,
-                    'status' => $isTransfer ? Payment::STATUS_PENDING : Payment::STATUS_COD,
-                    'reference' => $isTransfer ? BankTransfer::referenceFor((int) $tx->id) : null,
+                    'method' => Payment::METHOD_COD,
+                    'status' => Payment::STATUS_COD,
+                    'reference' => null,
                 ]);
 
                 if ($appliedVoucher) {
@@ -282,10 +279,6 @@ class CheckoutService
         $session->forget(self::SESSION_VOUCHER);
         // CI3 COD xóa giỏ ngay; chuyển khoản xóa trên trang QR. Xóa ngay cả hai để chống double submit.
         $this->cart->clear($session);
-
-        if ($payment === Transaction::PAYMENT_TRANSFER) {
-            return CheckoutResult::success('', CheckoutResult::REDIRECT_QR, $transaction, '');
-        }
 
         return CheckoutResult::success(self::MSG_COD_SUCCESS, CheckoutResult::REDIRECT_CART, $transaction);
     }
@@ -477,57 +470,16 @@ class CheckoutService
         return new CheckoutResult(true, self::MSG_CANCEL_OK, CheckoutResult::REDIRECT_USER, 'success');
     }
 
-    /**
-     * Số tiền và nội dung QR lấy từ đơn đã lưu, không lấy từ request.
-     *
-     * @return array{bank: string, account: string, name: string, amount: int, reference: string}
-     */
-    public function transferInstructions(Transaction $transaction): array
+    public function isCodPayment(mixed $payment): bool
     {
-        $sepayAccount = trim((string) config('sepay.account_number'));
-        if ($sepayAccount !== '') {
-            $bank = trim((string) config('sepay.bank_code'));
-            $account = $sepayAccount;
-            $name = trim((string) config('sepay.account_name'));
-            if ($bank === '') {
-                $bank = (string) config('shop.vietqr.bank_id', 'vietcombank');
-            }
-            if ($name === '') {
-                $name = (string) config('shop.vietqr.account_name', 'NGUYEN VAN A');
-            }
-        } else {
-            $bank = (string) config('shop.vietqr.bank_id', 'vietcombank');
-            $account = (string) config('shop.vietqr.account_no', '1234567890');
-            $name = (string) config('shop.vietqr.account_name', 'NGUYEN VAN A');
-        }
+        $value = strtoupper(trim((string) $payment));
 
-        $reference = trim((string) $transaction->payment_ref);
-        if ($reference === '') {
-            $reference = BankTransfer::referenceFor((int) $transaction->id);
-        }
-
-        return [
-            'bank' => $bank,
-            'account' => $account,
-            'name' => $name,
-            'amount' => BankTransfer::amountVnd($transaction->amount),
-            'reference' => $reference,
-        ];
-    }
-
-    public function qrImageUrl(Transaction $transaction): string
-    {
-        $info = $this->transferInstructions($transaction);
-
-        return 'https://img.vietqr.io/image/' . $info['bank'] . '-' . $info['account']
-            . '-compact2.png?amount=' . $info['amount']
-            . '&addInfo=' . rawurlencode($info['reference'])
-            . '&accountName=' . rawurlencode($info['name']);
+        return $value === '' || $value === Transaction::FORM_COD;
     }
 
     public function normalizePayment(mixed $payment): string
     {
-        return Transaction::methodFromForm(trim((string) $payment));
+        return $this->isCodPayment($payment) ? Transaction::PAYMENT_COD : '';
     }
 
     private function releaseStock(Transaction $transaction, bool $reverseBuyed): void

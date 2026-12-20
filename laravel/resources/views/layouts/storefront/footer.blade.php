@@ -1,6 +1,3 @@
-@php
-    $wf_vnpay_fallback = \App\Support\Storefront\Shop::assetUrl("img/vnpay-mark.svg");
-@endphp
 <footer class="wf-chrome-2026 wf-chrome-footer" role="contentinfo">
 	<div class="wf-chrome-footer__top">
 		<div class="wf-chrome-footer__grid">
@@ -74,12 +71,7 @@
 				<span>Trụ sở chính: Ô số 02-NV26, Khu đô thị mới Bắc quốc lộ 32, Thị trấn Trạm Trôi, Huyện Hoài Đức, Hà Nội</span>
 			</p>
 			<p class="wf-chrome-footer__pay">
-				Chúng tôi nhận thanh toán qua:
-				<img
-					src="{{ $wf_vnpay_fallback }}"
-					alt="VNPay"
-					class="wf-chrome-footer__vnpay"
-					onerror="this.style.display='none'">
+				Chúng tôi nhận thanh toán khi nhận hàng (COD).
 			</p>
 		</div>
 	</div>

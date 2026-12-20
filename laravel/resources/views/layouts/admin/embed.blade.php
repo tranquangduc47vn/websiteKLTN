@@ -2,6 +2,10 @@
 <html lang="vi">
 <head>
 	<meta charset="utf-8">
+	<meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate">
+	<meta http-equiv="Pragma" content="no-cache">
+	<meta http-equiv="Expires" content="0">
+	@include('layouts.admin.partials.bfcache-guard')
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<title>{{ ($admin_header_title ?? 'Webshop Admin') }}</title>
 	<link href="{{ url('assets/admin/css/bootstrap5.min.css') }}" rel="stylesheet">

@@ -238,11 +238,10 @@ class AccountTest extends AccountTestCase
         $this->actingAs($owner, 'web');
         $product = $this->standardProduct();
         $this->addToCart($product, ['size' => 'S', 'color' => 'Đen']);
-        $this->post('/thanh-toan', $this->checkoutPayload($owner, ['payment' => 'Chuyển khoản']));
+        $this->post('/thanh-toan', $this->checkoutPayload($owner));
         $txId = $this->lastTransactionId($owner);
 
         $this->actingAs($other, 'web');
-        $this->get('/thanh-toan/checkout_qr/' . $txId)->assertRedirect(url('/'));
         $this->post('/thanh-toan/cancel/' . $txId, ['reason' => 'hack'])->assertRedirect(url('/'));
         $this->assertSame('pending', DB::table('orders')->where('id', $txId)->value('status'));
         $this->get('/user/order_detail/' . $txId)->assertNotFound();
@@ -335,7 +334,6 @@ class AccountTest extends AccountTestCase
         $this->actingAs($other, 'web');
         $this->get('/user/order_detail/' . $txId)->assertNotFound();
         $this->get('/user')->assertOk()->assertDontSee($phone)->assertDontSee($marker);
-        $this->get('/thanh-toan/checkout_qr/' . $txId)->assertRedirect(url('/'));
         $this->post('/thanh-toan/cancel/' . $txId, ['reason' => 'lay don'])
             ->assertRedirect(url('/'))
             ->assertSessionHas('message_fail', 'Đơn hàng không tồn tại trên hệ thống!');

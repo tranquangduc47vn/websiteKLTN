@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Http\Controllers\Admin\InventoryController;
 use App\Models\User;
 use App\Models\Voucher;
+use App\Services\Reporting\FifoProfitService;
 use App\Support\Admin\ReportPeriod;
 use App\Support\Storefront\Loyalty;
 use DateTimeImmutable;
@@ -34,6 +35,7 @@ class ReportService
     public function __construct(
         private readonly OrderAdminService $orders,
         private readonly AdminDashboardService $dashboard,
+        private readonly FifoProfitService $fifoProfit,
     ) {}
 
     public function supports(string $module): bool
@@ -89,6 +91,7 @@ class ReportService
             'merchandise_revenue' => $fifo['merchandise_revenue'],
             'cogs' => $fifo['cogs'],
             'cogs_available' => $fifo['cogs_available'],
+            'cogs_complete' => $fifo['cogs_complete'],
             'gross_profit' => $fifo['gross_profit'],
             'inventory_value' => $fifo['inventory_value'],
             'inventory_value_available' => $fifo['inventory_value_available'],
@@ -342,7 +345,7 @@ class ReportService
                 'id' => (int) $row->id,
                 'user_name' => (string) $row->user_name,
                 'user_phone' => (string) $row->user_phone,
-                'created' => $row->created_at ? date('d/m/Y H:i', strtotime((string) $row->created_at)) : '—',
+                'created' => $row->created_at ? ReportPeriod::formatUtc((string) $row->created_at) : '—',
                 'amount' => $amount,
                 'payment' => ((string) $row->payment === 'Chuyển khoản') ? 'Chuyển khoản' : 'COD',
                 'status' => $this->orderStatus((string) $row->status),
@@ -642,8 +645,8 @@ class ReportService
             foreach ($group['items'] as $kpi) {
                 $summary[] = [
                     'label' => (string) $kpi['label'],
-                    'value' => $kpi['value'],
-                    'type' => ($kpi['format'] ?? '') === 'money' ? 'money' : 'int',
+                    'value' => $kpi['value'] ?? ($kpi['unavailable'] ?? 'Chưa đầy đủ'),
+                    'type' => $kpi['value'] === null ? 'text' : (($kpi['format'] ?? '') === 'money' ? 'money' : 'int'),
                 ];
             }
         }
@@ -706,7 +709,7 @@ class ReportService
             'filename' => $filename,
             'subtitle' => $subtitle,
             'shop' => (string) config('shop.name', 'qD Design'),
-            'generated_at' => date('d/m/Y H:i'),
+            'generated_at' => (new \DateTimeImmutable('now', new \DateTimeZone(ReportPeriod::TZ)))->format('d/m/Y H:i'),
             'scope' => $scope,
             'landscape' => false,
             'filters' => [],
@@ -748,7 +751,9 @@ class ReportService
 
     private function dateTime(int $timestamp): string
     {
-        return $timestamp > 0 ? date('d/m/Y H:i', $timestamp) : '—';
+        return $timestamp > 0
+            ? (new DateTimeImmutable('@' . $timestamp))->setTimezone(new DateTimeZone(ReportPeriod::TZ))->format('d/m/Y H:i')
+            : '—';
     }
 
     /**
@@ -887,75 +892,10 @@ class ReportService
      */
     private function fifoSnapshot(array $period): array
     {
-        [$whereT, $params] = $this->completedWhere($period, 't');
-        $merchandise = DB::selectOne(
-            "SELECT COALESCE(SUM(o.line_subtotal), 0) AS total FROM order_items o JOIN orders t ON o.order_id = t.id WHERE {$whereT}",
-            $params
+        return $this->fifoProfit->snapshot(
+            ! empty($period['utc_start']) ? (string) $period['utc_start'] : null,
+            ! empty($period['utc_end']) ? (string) $period['utc_end'] : null
         );
-        $cogsAvailable = Schema::hasTable('order_item_cost_allocations');
-        $cogs = 0;
-        $missing = 0;
-        if ($cogsAvailable) {
-            $restored = Schema::hasColumn('order_item_cost_allocations', 'qty_restored')
-                ? 'CASE WHEN a.qty > 0 THEN a.line_cost * (a.qty - COALESCE(a.qty_restored, 0)) / a.qty ELSE 0 END'
-                : 'a.line_cost';
-            $cogsRow = DB::selectOne(
-                "SELECT COALESCE(SUM({$restored}), 0) AS total
-                 FROM order_item_cost_allocations a
-                 INNER JOIN order_items o ON o.id = a.order_item_id
-                 INNER JOIN orders t ON t.id = o.order_id
-                 WHERE {$whereT}",
-                $params
-            );
-            $cogs = (int) round((float) ($cogsRow->total ?? 0));
-            $missingRow = DB::selectOne(
-                "SELECT COUNT(o.id) AS total
-                 FROM order_items o
-                 INNER JOIN orders t ON t.id = o.order_id
-                 LEFT JOIN order_item_cost_allocations a ON a.order_item_id = o.id
-                 WHERE {$whereT} AND a.id IS NULL",
-                $params
-            );
-            $missing = (int) ($missingRow->total ?? 0);
-        }
-        $inventoryAvailable = Schema::hasTable('inventory_cost_layers');
-        $inventoryValue = 0;
-        if ($inventoryAvailable) {
-            $layer = DB::selectOne(
-                'SELECT COALESCE(SUM(qty_remaining * unit_cost), 0) AS total FROM inventory_cost_layers WHERE qty_remaining > 0'
-            );
-            $inventoryValue = (int) round((float) ($layer->total ?? 0));
-        }
-        $original = 0;
-        if (Schema::hasTable('product_variants') && Schema::hasColumn('product_variants', 'cost_price')) {
-            $orig = DB::selectOne(
-                "SELECT COALESCE(SUM(stock * cost_price), 0) AS total FROM product_variants WHERE status = 'active'"
-            );
-            $original = (int) round((float) ($orig->total ?? 0));
-        }
-        $gap = 0;
-        if (Schema::hasTable('stock_movements')) {
-            $gapRow = DB::selectOne(
-                'SELECT COUNT(*) AS total FROM product_variants v
-                 LEFT JOIN (SELECT variant_id, SUM(qty_change) AS net FROM stock_movements GROUP BY variant_id) m
-                   ON m.variant_id = v.id
-                 WHERE COALESCE(m.net, 0) <> v.stock'
-            );
-            $gap = (int) ($gapRow->total ?? 0);
-        }
-        $merchandiseRevenue = (int) ($merchandise->total ?? 0);
-
-        return [
-            'merchandise_revenue' => $merchandiseRevenue,
-            'cogs' => $cogs,
-            'cogs_available' => $cogsAvailable,
-            'gross_profit' => $cogsAvailable ? $merchandiseRevenue - $cogs : null,
-            'inventory_value' => $inventoryValue,
-            'inventory_value_available' => $inventoryAvailable,
-            'original_cost_stock' => $original,
-            'missing_allocations' => $missing,
-            'trace_gap_variants' => $gap,
-        ];
     }
 
     /**
@@ -1094,7 +1034,7 @@ class ReportService
         $def['summary'] = [
             ['label' => 'Doanh thu hàng bán', 'value' => $page['merchandise_revenue'], 'type' => 'money'],
             ['label' => 'Giá vốn hàng đã bán', 'value' => $page['cogs'], 'type' => 'money'],
-            ['label' => 'Lợi nhuận gộp', 'value' => (int) ($page['gross_profit'] ?? 0), 'type' => 'money'],
+            ['label' => 'Lợi nhuận gộp', 'value' => $page['gross_profit'] ?? 'Chưa đầy đủ', 'type' => $page['gross_profit'] === null ? 'text' : 'money'],
             ['label' => 'Giá trị tồn FIFO', 'value' => $page['inventory_value'], 'type' => 'money'],
             ['label' => 'Giá vốn gốc × tồn', 'value' => $page['original_cost_stock'], 'type' => 'money'],
         ];

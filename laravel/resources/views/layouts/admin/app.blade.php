@@ -4,6 +4,9 @@
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate">
+	<meta http-equiv="Pragma" content="no-cache">
+	<meta http-equiv="Expires" content="0">
+	@include('layouts.admin.partials.bfcache-guard')
 	<title>{{ ($admin_header_title ?? 'Webshop Admin') }} · Webshop Admin</title>
 	<meta name="robots" content="noindex, nofollow">
 	<link href="{{ url('assets/admin/css/bootstrap5.min.css') }}" rel="stylesheet">

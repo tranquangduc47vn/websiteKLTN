@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Transaction;
 use App\Services\OrderAdminService;
+use App\Services\OrderShipmentService;
 use App\Services\OrderStatusHistoryService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -21,6 +22,7 @@ class TransactionController extends Controller
     public function __construct(
         private readonly OrderAdminService $orders,
         private readonly OrderStatusHistoryService $history,
+        private readonly OrderShipmentService $shipments,
     ) {
     }
 
@@ -52,6 +54,7 @@ class TransactionController extends Controller
             'detail' => $this->detail($id),
             'accept' => $this->mutate($request, fn () => $this->orders->accept($id)),
             'ship' => $this->mutate($request, fn () => $this->orders->ship($id)),
+            'shipment' => $this->shipment($request, $id),
             'complete' => $this->mutate($request, fn () => $this->orders->complete($id)),
             'cancel' => $this->cancel($request, $id),
             'del' => $this->refuseDelete($request),
@@ -76,8 +79,24 @@ class TransactionController extends Controller
             'order' => $order,
             'lines' => $this->orders->lines($id),
             'status_history' => $this->history->timelineForStaff($id),
+            'shipment' => $this->shipments->viewForOrder($id, true),
             'admin_header_title' => 'Chi tiết đơn đặt hàng',
         ]);
+    }
+
+    private function shipment(Request $request, int $id): RedirectResponse
+    {
+        if (! $request->isMethod('post')) {
+            abort(404);
+        }
+
+        return $this->act($this->shipments->advance(
+            $id,
+            (string) $request->input('status', ''),
+            (string) $request->input('carrier_name', ''),
+            (string) $request->input('tracking_code', ''),
+            (string) $request->input('note', ''),
+        ));
     }
 
     private function cancel(Request $request, int $id): RedirectResponse

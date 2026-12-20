@@ -101,6 +101,44 @@
 		<p class="jm-account-order-detail__empty">Không có dòng sản phẩm trong đơn này.</p>
 	@endif
 
+	@php
+		$shipment = $shipment ?? ['present' => false, 'status_label' => 'Chưa có dữ liệu vận chuyển', 'history' => []];
+	@endphp
+	<div class="jm-account-order-detail__history jm-account-order-detail__shipment">
+		<h3 class="jm-account-order-detail__items-title">Vận chuyển</h3>
+		<p class="jm-account-order-detail__shipment-status">{{ $shipment['status_label'] }}</p>
+		@if (! empty($shipment['present']))
+			<p class="jm-account-order-detail__timeline-meta">Đơn vị vận chuyển: {{ $shipment['carrier_name'] ?: 'Chưa có dữ liệu' }}</p>
+			<p class="jm-account-order-detail__timeline-meta">Mã vận đơn: {{ $shipment['tracking_label'] }}</p>
+			<p class="jm-account-order-detail__timeline-meta">Thời điểm gửi: {{ $shipment['shipped_at'] ?: 'Chưa có dữ liệu' }}</p>
+			<p class="jm-account-order-detail__timeline-meta">Thời điểm giao thành công: {{ $shipment['delivered_at'] ?: 'Chưa có dữ liệu' }}</p>
+		@else
+			<p class="jm-account-order-detail__empty">Chưa có dữ liệu vận chuyển.</p>
+		@endif
+		@if (! empty($shipment['history']))
+			<ol class="jm-account-order-detail__timeline">
+				@foreach ($shipment['history'] as $event)
+					<li>
+						<p class="jm-account-order-detail__timeline-status">
+							@if (! empty($event['from_label']))
+								{{ $event['from_label'] }} → {{ $event['to_label'] }}
+							@else
+								{{ $event['to_label'] }}
+							@endif
+						</p>
+						<p class="jm-account-order-detail__timeline-meta">
+							{{ $event['changed_at'] }}
+							· {{ $event['actor_label'] }}
+						</p>
+						@if (! empty($event['note']))
+							<p class="jm-account-order-detail__timeline-note">{{ $event['note'] }}</p>
+						@endif
+					</li>
+				@endforeach
+			</ol>
+		@endif
+	</div>
+
 	<div class="jm-account-order-detail__history">
 		<h3 class="jm-account-order-detail__items-title">Lịch sử trạng thái</h3>
 		@if (! empty($status_history))
@@ -128,6 +166,12 @@
 			<p class="jm-account-order-detail__empty">Chưa có lịch sử trạng thái cho đơn này.</p>
 		@endif
 	</div>
+
+	@if ((string) $transaction->status === 'completed')
+		<p class="jm-account-order-detail__return">
+			<a href="{{ url('user/returns/create/' . (int) $transaction->id) }}">Yêu cầu trả hàng</a>
+		</p>
+	@endif
 
 	<div class="jm-account-order-detail__summary">
 		@if ($discount > 0 || $voucherCode !== '')

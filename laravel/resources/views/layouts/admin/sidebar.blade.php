@@ -52,7 +52,10 @@
 	];
 	$operations = [
 		['slug' => 'orders', 'url' => url('admin/orders'), 'icon' => 'fa-solid fa-receipt', 'label' => 'Đơn đặt hàng', 'badge' => 'orders'],
-		['slug' => 'report', 'url' => url('admin/report'), 'icon' => 'fa-solid fa-chart-column', 'label' => 'Báo cáo'],
+		['slug' => 'returns', 'url' => url('admin/returns'), 'icon' => 'fa-solid fa-rotate-left', 'label' => 'Yêu cầu trả hàng'],
+		['slug' => 'refunds', 'url' => url('admin/refunds'), 'icon' => 'fa-solid fa-money-bill-transfer', 'label' => 'Hoàn tiền COD'],
+		['slug' => 'reports', 'url' => url('admin/reports'), 'icon' => 'fa-solid fa-chart-column', 'label' => 'Report Center'],
+		['slug' => 'report', 'url' => url('admin/report'), 'icon' => 'fa-solid fa-chart-line', 'label' => 'Thống kê'],
 		['slug' => 'users', 'url' => url('admin/users'), 'icon' => 'fa-solid fa-users', 'label' => 'Khách hàng'],
 		['slug' => 'voucher', 'url' => url('admin/voucher'), 'icon' => 'fa-solid fa-ticket', 'label' => 'Voucher'],
 	];

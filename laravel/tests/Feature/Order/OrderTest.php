@@ -16,7 +16,10 @@ class OrderTest extends OrderTestCase
         $this->get('/thanh-toan/khong-ton-tai')->assertNotFound();
         $this->get('/thanh-toan/cancel/1')->assertNotFound();
         $this->get('/order')->assertStatus(301)->assertRedirect(url('thanh-toan'));
-        $this->get('/order/checkout_qr/1')->assertStatus(301)->assertRedirect(url('thanh-toan/checkout_qr/1'));
+        $this->get('/thanh-toan/checkout_qr/1')->assertNotFound();
+        $this->get('/thanh-toan/payment-status/1')->assertNotFound();
+        $this->get('/payment/webhook/sepay')->assertNotFound();
+        $this->post('/payment/webhook/sepay')->assertStatus(405);
     }
 
     public function test_guest_can_view_checkout_form(): void
@@ -54,7 +57,7 @@ class OrderTest extends OrderTestCase
 
         $this->withSession(['custom_cart' => $this->cartRow($product, 'S', 'Đen', 2)])
             ->post('/thanh-toan', $this->checkoutPayload($user) + [
-                'payment' => 'Chuyển khoản',
+                'payment' => 'COD',
                 'price' => 1,
                 'total' => 1,
             ])
@@ -131,7 +134,7 @@ class OrderTest extends OrderTestCase
         $this->assertSame(1, DB::table('stock_movements')->where('reference_id', $txId)->where('movement_type', 'out')->count());
     }
 
-    public function test_multiple_items_and_bank_transfer_redirects_to_qr(): void
+    public function test_multiple_items_cod_creates_one_order(): void
     {
         $user = $this->makeUser();
         $this->actingAs($user, 'web');
@@ -140,19 +143,34 @@ class OrderTest extends OrderTestCase
         $this->addToCart($a, ['size' => 'S', 'color' => 'Đen']);
         $this->addToCart($b, ['size' => 'M', 'color' => 'Đen']);
 
-        $this->post('/thanh-toan', $this->checkoutPayload($user, ['payment' => 'Chuyển khoản']))
+        $this->post('/thanh-toan', $this->checkoutPayload($user, ['payment' => 'COD']))
             ->assertRedirect();
 
         $txId = $this->lastTransactionId($user);
-        $this->assertSame('bank_transfer', DB::table('payments')->where('order_id', $txId)->value('method'));
+        $this->assertSame('cod', DB::table('payments')->where('order_id', $txId)->value('method'));
+        $this->assertSame('cod', DB::table('payments')->where('order_id', $txId)->value('status'));
         $this->assertSame(2, DB::table('order_items')->where('order_id', $txId)->count());
         $this->assertSame([], $this->sessionCart());
+        $this->get('/thanh-toan')->assertOk()->assertDontSee('Chuyển khoản ngân hàng (VietQR)');
+    }
 
-        $this->get('/thanh-toan/checkout_qr/' . $txId)
-            ->assertOk()
-            ->assertSee('Thanh toán chuyển khoản')
-            ->assertSee('#' . $txId)
-            ->assertSee('img.vietqr.io', false);
+    public function test_online_payment_methods_are_rejected(): void
+    {
+        $user = $this->makeUser();
+        $this->actingAs($user, 'web');
+        $product = $this->standardProduct();
+        $this->addToCart($product, ['size' => 'S', 'color' => 'Đen']);
+        $before = DB::table('orders')->count();
+
+        foreach (['Chuyển khoản', 'bank_transfer', 'vnpay', 'VNPay'] as $method) {
+            $this->from('/thanh-toan')
+                ->post('/thanh-toan', $this->checkoutPayload($user, ['payment' => $method]))
+                ->assertRedirect(url('thanh-toan'))
+                ->assertSessionHasErrors(['payment']);
+        }
+
+        $this->assertSame($before, DB::table('orders')->count());
+        $this->assertNotSame([], $this->sessionCart());
     }
 
     public function test_over_stock_does_not_create_order(): void
@@ -248,11 +266,10 @@ class OrderTest extends OrderTestCase
         $this->actingAs($owner, 'web');
         $product = $this->standardProduct();
         $this->addToCart($product, ['size' => 'S', 'color' => 'Đen']);
-        $this->post('/thanh-toan', $this->checkoutPayload($owner, ['payment' => 'Chuyển khoản']));
+        $this->post('/thanh-toan', $this->checkoutPayload($owner));
         $txId = $this->lastTransactionId($owner);
 
         $this->actingAs($other, 'web');
-        $this->get('/thanh-toan/checkout_qr/' . $txId)->assertRedirect(url('/'));
         $this->post('/thanh-toan/cancel/' . $txId)->assertRedirect(url('/'));
         $this->assertSame('pending', DB::table('orders')->where('id', $txId)->value('status'));
     }
@@ -294,14 +311,17 @@ class OrderTest extends OrderTestCase
         $this->assertSame('completed', DB::table('orders')->where('id', $txId)->value('status'));
     }
 
-    public function test_unknown_payment_falls_back_to_cod(): void
+    public function test_unknown_payment_is_rejected(): void
     {
         $user = $this->makeUser();
         $this->actingAs($user, 'web');
         $product = $this->standardProduct();
         $this->addToCart($product, ['size' => 'S', 'color' => 'Đen']);
-        $this->post('/thanh-toan', $this->checkoutPayload($user, ['payment' => 'paypal']));
-        $this->assertSame('cod', DB::table('payments')->where('order_id', DB::table('orders')->where('user_id', $user->id)->value('id'))->value('method'));
+        $this->from('/thanh-toan')
+            ->post('/thanh-toan', $this->checkoutPayload($user, ['payment' => 'paypal']))
+            ->assertRedirect(url('thanh-toan'))
+            ->assertSessionHasErrors(['payment']);
+        $this->assertSame(0, DB::table('orders')->where('user_id', $user->id)->count());
     }
 
     public function test_validation_errors_redisplay_checkout(): void
@@ -321,9 +341,9 @@ class OrderTest extends OrderTestCase
         $this->assertSame(0, DB::table('orders')->where('user_id', $user->id)->count());
     }
 
-    public function test_missing_qr_transaction_redirects_home(): void
+    public function test_removed_qr_route_is_not_found(): void
     {
         $this->actingAs($this->makeUser(), 'web');
-        $this->get('/thanh-toan/checkout_qr/99999999')->assertRedirect(url('/'));
+        $this->get('/thanh-toan/checkout_qr/99999999')->assertNotFound();
     }
 }

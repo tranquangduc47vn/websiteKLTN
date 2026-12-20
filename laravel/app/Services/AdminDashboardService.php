@@ -3,17 +3,29 @@
 namespace App\Services;
 
 use App\Models\ProductReview;
+use App\Services\Reporting\CollectedCashService;
+use App\Services\Reporting\FifoProfitService;
 use App\Support\Admin\AdminPermission;
+use App\Support\Admin\ReportPeriod;
+use DateTimeImmutable;
+use DateTimeZone;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Port application/helpers/admin_dashboard_helper.php (đọc số liệu dashboard).
- * Một lần đọc transaction trong cửa sổ kỳ + kỳ trước, rồi gom KPI/biểu đồ trong PHP.
+ * Dashboard quản trị. Doanh thu = SUM(orders.total) đơn hoàn thành.
+ * Lợi nhuận gộp dùng FifoProfitService, cùng công thức trang báo cáo.
+ * Kỳ lọc theo lịch Asia/Ho_Chi_Minh, truy vấn created_at theo UTC.
  */
 class AdminDashboardService
 {
     public const LOW_STOCK = 10;
+
+    public function __construct(
+        private readonly FifoProfitService $fifoProfit,
+        private readonly CollectedCashService $collectedCash,
+    ) {
+    }
 
     /**
      * @return array<string, mixed>
@@ -21,15 +33,13 @@ class AdminDashboardService
     public function data(mixed $admin, string $period = '30d', string $from = '', string $to = ''): array
     {
         $range = $this->resolvePeriod($period, $from, $to);
-        $rows = DB::table('orders')
-            ->whereBetween('created_at', [$this->sqlTime($range['prev_start']), $this->sqlTime($range['end'])])
-            ->get(['id', 'created_at', 'status', 'total', 'user_id', 'customer_name', 'customer_email', 'customer_phone']);
-
-        $current = $this->bucket($rows, $range['start'], $range['end']);
-        $previous = $this->bucket($rows, $range['prev_start'], $range['prev_end']);
+        $current = $this->orderTotals($range['utc_start'], $range['utc_end']);
+        $previous = $this->orderTotals($range['prev_utc_start'], $range['prev_utc_end']);
         $kpis = $this->kpis($current, $previous, $range);
-        $cost = $this->costKpis($range, $current['revenue'], $previous['revenue']);
+        $cost = $this->costKpis($range);
         $perm = $this->permissions($admin);
+        $collected = $perm['revenue'] ? $this->collected($range) : null;
+        $cash = $this->cashKpis($collected, $range);
 
         return [
             'range' => $range,
@@ -42,8 +52,12 @@ class AdminDashboardService
                 'products' => $perm['products'] ? (int) DB::table('products')->count() : null,
                 'customers' => $perm['users'] ? (int) DB::table('users')->count() : null,
             ],
-            'kpi_groups' => $this->kpiGroups(array_merge($kpis, $cost)),
-            'charts' => $this->charts($rows, $range),
+            'kpi_groups' => $this->kpiGroups(array_merge($kpis, $cost, $cash)),
+            'charts' => $this->charts($range),
+            'status_chart' => $perm['orders'] ? $this->statusChart($range) : ['labels' => [], 'values' => []],
+            'schema' => $this->schemaStatus(),
+            'operations' => $this->operations($range, $this->schemaStatus()),
+            'collected' => $collected,
             'top_products' => $perm['products'] ? $this->topProducts($range, 8) : [],
             'pending_orders' => $perm['orders'] ? $this->pendingOrders(12) : [],
             'top_customers' => $perm['users'] ? $this->topCustomers($range, 6) : [],
@@ -56,14 +70,15 @@ class AdminDashboardService
     }
 
     /**
-     * @return array{key: string, start: int, end: int, prev_start: int, prev_end: int, label: string}
+     * @return array<string, mixed>
      */
     public function resolvePeriod(string $period, string $from = '', string $to = ''): array
     {
         $period = strtolower(trim($period));
-        $now = time();
-        $todayStart = strtotime('today', $now);
-        $todayEnd = strtotime('tomorrow', $todayStart) - 1;
+        $tz = new DateTimeZone(ReportPeriod::TZ);
+        $utc = new DateTimeZone('UTC');
+        $now = new DateTimeImmutable('now', $tz);
+        $todayStart = $now->setTime(0, 0, 0);
 
         switch ($period) {
             case 'today':
@@ -72,47 +87,52 @@ class AdminDashboardService
                 $label = 'Hôm nay';
                 break;
             case '7d':
-                $start = strtotime('-6 days', $todayStart);
+                $start = $todayStart->modify('-6 days');
                 $end = $now;
                 $label = '7 ngày qua';
                 break;
             case 'month':
-                $start = strtotime(date('Y-m-01 00:00:00'));
+                $start = $now->modify('first day of this month')->setTime(0, 0, 0);
                 $end = $now;
                 $label = 'Tháng này';
                 break;
             case 'year':
-                $start = strtotime(date('Y-01-01 00:00:00'));
+                $start = $now->setDate((int) $now->format('Y'), 1, 1)->setTime(0, 0, 0);
                 $end = $now;
                 $label = 'Năm nay';
                 break;
             case 'custom':
-                $start = $this->parseDate($from, $todayStart);
-                $end = $this->parseDate($to, $todayEnd);
+                $start = $this->parseLocalDate($from, $todayStart)->setTime(0, 0, 0);
+                $end = $this->parseLocalDate($to, $now)->setTime(23, 59, 59);
                 if ($end < $start) {
-                    [$start, $end] = [$end, $start];
+                    [$start, $end] = [$end->setTime(0, 0, 0), $start->setTime(23, 59, 59)];
                 }
-                $end = strtotime('23:59:59', $end);
-                $label = date('d/m/Y', $start) . ' – ' . date('d/m/Y', $end);
+                $label = $start->format('d/m/Y') . ' – ' . $end->format('d/m/Y');
                 break;
             case '30d':
             default:
                 $period = '30d';
-                $start = strtotime('-29 days', $todayStart);
+                $start = $todayStart->modify('-29 days');
                 $end = $now;
                 $label = '30 ngày qua';
                 break;
         }
 
-        $span = max(1, $end - $start + 1);
-        $prevEnd = $start - 1;
+        $span = max(1, $end->getTimestamp() - $start->getTimestamp() + 1);
+        $prevEnd = $start->modify('-1 second');
+        $prevStart = $prevEnd->modify('-' . ($span - 1) . ' seconds');
 
         return [
             'key' => $period,
-            'start' => (int) $start,
-            'end' => (int) $end,
-            'prev_start' => (int) ($prevEnd - $span + 1),
-            'prev_end' => (int) $prevEnd,
+            'start' => $start->getTimestamp(),
+            'end' => $end->getTimestamp(),
+            'prev_start' => $prevStart->getTimestamp(),
+            'prev_end' => $prevEnd->getTimestamp(),
+            'utc_start' => $start->setTimezone($utc)->format('Y-m-d H:i:s'),
+            'utc_end' => $end->setTimezone($utc)->format('Y-m-d H:i:s'),
+            'prev_utc_start' => $prevStart->setTimezone($utc)->format('Y-m-d H:i:s'),
+            'prev_utc_end' => $prevEnd->setTimezone($utc)->format('Y-m-d H:i:s'),
+            'timezone' => ReportPeriod::TZ,
             'label' => $label,
         ];
     }
@@ -128,15 +148,15 @@ class AdminDashboardService
         $hint = 'Trong ' . $range['label'];
         $low = $this->lowStockCount();
 
-        $item = function (string $key, string $label, float|int $value, float|int $previous, string $format, bool $static = false, string $extraHint = '') use ($hint) {
+        $item = function (string $key, string $label, float|int|null $value, float|int $previous, string $format, bool $static = false, string $extraHint = '') use ($hint) {
             return [
                 'key' => $key,
                 'label' => $label,
                 'value' => $value,
-                'delta' => $static ? 0 : $this->pctChange($value, $previous),
+                'delta' => $static || $value === null ? 0 : $this->pctChange($value, $previous),
                 'format' => $format,
                 'hint' => $extraHint !== '' ? $extraHint : $hint,
-                'static_delta' => $static,
+                'static_delta' => $static || $value === null,
             ];
         };
 
@@ -147,54 +167,56 @@ class AdminDashboardService
             $item('shipping', 'Đơn đang giao', $cur['s2'], $prev['s2'], 'int'),
             $item('completed', 'Đơn hoàn thành', $cur['s3'], $prev['s3'], 'int'),
             $item('cancelled', 'Đơn đã hủy', $cur['s4'], $prev['s4'], 'int'),
-            $item('new_users', 'Khách hàng mới', $this->countUsers($range['start'], $range['end']), $this->countUsers($range['prev_start'], $range['prev_end']), 'int'),
+            $item('new_users', 'Khách hàng mới', $this->countUsers($range['utc_start'], $range['utc_end']), $this->countUsers($range['prev_utc_start'], $range['prev_utc_end']), 'int'),
             $item('low_stock', 'Biến thể sắp hết', $low, 0, 'int', true, 'Tồn ≤ ngưỡng biến thể'),
         ];
     }
 
     /**
-     * @param  \Illuminate\Support\Collection<int, object>  $rows
      * @return array{all: int, s0: int, s1: int, s2: int, s3: int, s4: int, revenue: float}
      */
-    private function bucket($rows, int $start, int $end): array
+    private function orderTotals(string $utcStart, string $utcEnd): array
     {
-        $out = ['all' => 0, 's0' => 0, 's1' => 0, 's2' => 0, 's3' => 0, 's4' => 0, 'revenue' => 0.0];
-        foreach ($rows as $row) {
-            $created = $row->created_at ? strtotime((string) $row->created_at) : 0;
-            if ($created < $start || $created > $end) {
-                continue;
-            }
-            $out['all']++;
-            $status = match ((string) $row->status) {
-                'pending' => 's0',
-                'confirmed' => 's1',
-                'packed' => 's2',
-                'completed' => 's3',
-                'cancelled' => 's4',
-                default => null,
-            };
-            if ($status !== null) {
-                $out[$status]++;
-            }
-            if ((string) $row->status === 'completed') {
-                $out['revenue'] += (float) $row->total;
-            }
-        }
+        $row = DB::selectOne(
+            "SELECT COUNT(*) AS total_orders,
+                    COALESCE(SUM(status = 'pending'), 0) AS s0,
+                    COALESCE(SUM(status = 'confirmed'), 0) AS s1,
+                    COALESCE(SUM(status = 'packed'), 0) AS s2,
+                    COALESCE(SUM(status = 'completed'), 0) AS s3,
+                    COALESCE(SUM(status = 'cancelled'), 0) AS s4,
+                    COALESCE(SUM(CASE WHEN status = 'completed' THEN total ELSE 0 END), 0) AS revenue
+             FROM orders
+             WHERE created_at >= ? AND created_at <= ?",
+            [$utcStart, $utcEnd]
+        );
 
-        return $out;
+        return [
+            'all' => (int) ($row->total_orders ?? 0),
+            's0' => (int) ($row->s0 ?? 0),
+            's1' => (int) ($row->s1 ?? 0),
+            's2' => (int) ($row->s2 ?? 0),
+            's3' => (int) ($row->s3 ?? 0),
+            's4' => (int) ($row->s4 ?? 0),
+            'revenue' => (float) ($row->revenue ?? 0),
+        ];
     }
 
     /**
-     * @param  array{start: int, end: int, prev_start: int, prev_end: int, label: string}  $range
+     * @param  array<string, mixed>  $range
      * @return list<array<string, mixed>>
      */
-    private function costKpis(array $range, float $revenue, float $revenuePrev): array
+    private function costKpis(array $range): array
     {
         $hint = 'Trong ' . $range['label'];
-        $import = $this->sumReceipts($range['start'], $range['end']);
-        $importPrev = $this->sumReceipts($range['prev_start'], $range['prev_end']);
-        $cogs = $this->sumCogs($range['start'], $range['end']);
-        $cogsPrev = $this->sumCogs($range['prev_start'], $range['prev_end']);
+        $import = $this->sumReceipts($range['utc_start'], $range['utc_end']);
+        $importPrev = $this->sumReceipts($range['prev_utc_start'], $range['prev_utc_end']);
+        $fifo = $this->fifoProfit->snapshot($range['utc_start'], $range['utc_end']);
+        $fifoPrev = $this->fifoProfit->snapshot($range['prev_utc_start'], $range['prev_utc_end']);
+        $cogsReady = ! empty($fifo['cogs_available']);
+        $profitReady = ! empty($fifo['cogs_complete']);
+        $cogs = $cogsReady ? (int) $fifo['cogs'] : null;
+        $profit = $profitReady ? (int) $fifo['gross_profit'] : null;
+        $profitPrev = ! empty($fifoPrev['cogs_complete']) ? (int) $fifoPrev['gross_profit'] : 0;
 
         return [
             [
@@ -212,15 +234,23 @@ class AdminDashboardService
             ],
             [
                 'key' => 'cogs', 'label' => 'Giá vốn đã bán (COGS)', 'value' => $cogs,
-                'delta' => $this->pctChange($cogs, $cogsPrev), 'format' => 'money', 'tone' => 'default',
+                'delta' => $cogs === null ? 0 : $this->pctChange($cogs, (int) $fifoPrev['cogs']), 'format' => 'money', 'tone' => 'default',
                 'hint' => $hint,
-                'caption' => 'Đơn hoàn thành: fifo_cost_total (FIFO) hoặc SL×cost_price (legacy)',
-                'static_delta' => false,
+                'caption' => $cogsReady
+                    ? ($profitReady ? 'FIFO allocation, đã trừ phần hoàn kho' : 'Chưa đầy đủ: còn dòng hoàn thành thiếu allocation FIFO')
+                    : 'Chưa có bảng allocation FIFO',
+                'unavailable' => $cogsReady ? 'Chưa đầy đủ' : 'Chưa có allocation',
+                'static_delta' => $cogs === null,
             ],
             [
-                'key' => 'gross_profit', 'label' => 'Lợi nhuận gộp', 'value' => $revenue - $cogs,
-                'delta' => $this->pctChange($revenue - $cogs, $revenuePrev - $cogsPrev), 'format' => 'money',
-                'tone' => 'success', 'hint' => $hint, 'caption' => 'Doanh thu − COGS trong kỳ', 'static_delta' => false,
+                'key' => 'gross_profit', 'label' => 'Lợi nhuận gộp', 'value' => $profit,
+                'delta' => $profit === null ? 0 : $this->pctChange($profit, $profitPrev), 'format' => 'money',
+                'tone' => 'success', 'hint' => $hint,
+                'caption' => $profitReady
+                    ? 'Doanh thu hàng bán (line_subtotal) − giá vốn FIFO. Không phải lợi nhuận ròng.'
+                    : 'Chưa đầy đủ: không suy diễn giá vốn khi thiếu allocation FIFO',
+                'unavailable' => 'Chưa đầy đủ',
+                'static_delta' => $profit === null,
             ],
         ];
     }
@@ -238,7 +268,7 @@ class AdminDashboardService
         $groups = [
             ['id' => 'sales', 'title' => 'Bán hàng', 'icon' => 'fa-solid fa-chart-line', 'keys' => ['orders_today', 'revenue_today', 'completed', 'cancelled']],
             ['id' => 'ops', 'title' => 'Vận hành', 'icon' => 'fa-solid fa-gears', 'keys' => ['pending', 'shipping', 'new_users', 'low_stock']],
-            ['id' => 'finance', 'title' => 'Kho & tài chính', 'icon' => 'fa-solid fa-warehouse', 'keys' => ['stock_import', 'inventory_value', 'cogs', 'gross_profit']],
+            ['id' => 'finance', 'title' => 'Kho & tài chính', 'icon' => 'fa-solid fa-warehouse', 'keys' => ['stock_import', 'inventory_value', 'cogs', 'gross_profit', 'collected_cash', 'unverified_cod']],
         ];
         $result = [];
         foreach ($groups as $group) {
@@ -251,27 +281,132 @@ class AdminDashboardService
     }
 
     /**
-     * @param  \Illuminate\Support\Collection<int, object>  $rows
-     * @param  array{start: int, end: int}  $range
+     * @param  array<string, mixed>  $range
      * @return array{labels: list<string>, revenue: list<float>, orders: list<int>}
      */
-    private function charts($rows, array $range): array
+    private function charts(array $range): array
     {
+        $tz = new DateTimeZone(ReportPeriod::TZ);
+        $startLocal = (new DateTimeImmutable('@' . $range['start']))->setTimezone($tz)->setTime(0, 0, 0);
+        $endLocal = (new DateTimeImmutable('@' . $range['end']))->setTimezone($tz);
+        $daySpan = (int) $startLocal->diff($endLocal->setTime(0, 0, 0))->days + 1;
+        $weekly = $daySpan > 45;
+        $dayExpr = $this->localDaySql('created_at');
+        $rows = DB::select(
+            "SELECT {$dayExpr} AS local_day,
+                    COUNT(*) AS order_count,
+                    COALESCE(SUM(CASE WHEN status = 'completed' THEN total ELSE 0 END), 0) AS revenue
+             FROM orders
+             WHERE created_at >= ? AND created_at <= ?
+             GROUP BY {$dayExpr}",
+            [$range['utc_start'], $range['utc_end']]
+        );
+        $byDay = [];
+        foreach ($rows as $row) {
+            $byDay[(string) $row->local_day] = [
+                'orders' => (int) $row->order_count,
+                'revenue' => (float) $row->revenue,
+            ];
+        }
+
         $labels = [];
         $revenue = [];
         $orders = [];
-        $daySpan = (int) floor(($range['end'] - $range['start']) / 86400) + 1;
-        $step = $daySpan <= 45 ? 86400 : 7 * 86400;
-
-        for ($ts = strtotime('midnight', $range['start']); $ts <= $range['end']; $ts += $step) {
-            $chunkEnd = min($ts + $step - 1, $range['end']);
-            $labels[] = date('d/m', $ts);
-            $bucket = $this->bucket($rows, $ts, $chunkEnd);
-            $revenue[] = $bucket['revenue'];
-            $orders[] = $bucket['all'];
+        $cursor = $startLocal;
+        $endDay = $endLocal->setTime(0, 0, 0);
+        while ($cursor <= $endDay) {
+            $chunkEnd = $weekly ? $cursor->modify('+6 days') : $cursor;
+            if ($chunkEnd > $endDay) {
+                $chunkEnd = $endDay;
+            }
+            $sumOrders = 0;
+            $sumRevenue = 0.0;
+            for ($day = $cursor; $day <= $chunkEnd; $day = $day->modify('+1 day')) {
+                $key = $day->format('Y-m-d');
+                $sumOrders += $byDay[$key]['orders'] ?? 0;
+                $sumRevenue += $byDay[$key]['revenue'] ?? 0.0;
+            }
+            $labels[] = $weekly ? ($cursor->format('d/m') . '–' . $chunkEnd->format('d/m')) : $cursor->format('d/m');
+            $revenue[] = $sumRevenue;
+            $orders[] = $sumOrders;
+            $cursor = $chunkEnd->modify('+1 day');
         }
 
         return compact('labels', 'revenue', 'orders');
+    }
+
+    /**
+     * @param  array<string, mixed>  $range
+     * @return array{labels: list<string>, values: list<int>}
+     */
+    private function statusChart(array $range): array
+    {
+        $labels = [
+            'pending' => 'Chờ xử lý',
+            'confirmed' => 'Đã xác nhận',
+            'packed' => 'Đang giao',
+            'completed' => 'Hoàn thành',
+            'cancelled' => 'Đã hủy',
+        ];
+        $counts = DB::table('orders')
+            ->selectRaw('status, COUNT(*) as c')
+            ->whereBetween('created_at', [$range['utc_start'], $range['utc_end']])
+            ->groupBy('status')
+            ->pluck('c', 'status');
+
+        $values = [];
+        $outLabels = [];
+        foreach ($labels as $status => $label) {
+            $outLabels[] = $label;
+            $values[] = (int) ($counts[$status] ?? 0);
+        }
+
+        return ['labels' => $outLabels, 'values' => $values];
+    }
+
+    /**
+     * @return array<string, bool>
+     */
+    private function schemaStatus(): array
+    {
+        return [
+            'returns' => Schema::hasTable('order_return_requests'),
+            'refunds' => Schema::hasTable('order_refunds'),
+            'cod_verifications' => Schema::hasTable('order_cod_verifications'),
+            'shipments' => Schema::hasTable('order_shipments'),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $range
+     * @param  array<string, bool>  $schema
+     * @return array<string, int|null>
+     */
+    private function operations(array $range, array $schema): array
+    {
+        return [
+            'returns' => $schema['returns']
+                ? (int) DB::table('order_return_requests')->whereBetween('created_at', [$range['utc_start'], $range['utc_end']])->count()
+                : null,
+            'refunds' => $schema['refunds']
+                ? (int) DB::table('order_refunds')->whereBetween('created_at', [$range['utc_start'], $range['utc_end']])->count()
+                : null,
+            'cod_verifications' => $schema['cod_verifications']
+                ? (int) DB::table('order_cod_verifications')->whereBetween('created_at', [$range['utc_start'], $range['utc_end']])->count()
+                : null,
+            'shipments' => $schema['shipments']
+                ? (int) DB::table('order_shipments')->whereBetween('created_at', [$range['utc_start'], $range['utc_end']])->count()
+                : null,
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $range
+     * @return array<string, mixed>
+     */
+    private function collected(array $range): array
+    {
+        return $this->collectedCash->snapshot($range['utc_start'], $range['utc_end']);
     }
 
     /**
@@ -292,7 +427,7 @@ class AdminDashboardService
              GROUP BY p.id, p.name, p.list_price
              ORDER BY total_sold DESC
              LIMIT ' . (int) $limit,
-            [$this->sqlTime($range['start']), $this->sqlTime($range['end'])]
+            [$range['utc_start'], $range['utc_end']]
         );
 
         if ($rows === []) {
@@ -308,7 +443,7 @@ class AdminDashboardService
              WHERE t.status = 'completed' AND o.product_id IN ({$placeholders})
                AND t.created_at >= ? AND t.created_at <= ?
              GROUP BY o.product_id",
-            [...$ids, $this->sqlTime($range['prev_start']), $this->sqlTime($range['prev_end'])]
+            [...$ids, $range['prev_utc_start'], $range['prev_utc_end']]
         );
         $prevMap = [];
         foreach ($prev as $row) {
@@ -327,8 +462,7 @@ class AdminDashboardService
         return DB::table('orders')
             ->select([
                 'id',
-                'customer_name as user_name',
-                'customer_phone as user_phone',
+                'user_id',
                 'total as amount',
                 'status',
                 'created_at',
@@ -344,13 +478,13 @@ class AdminDashboardService
     private function topCustomers(array $range, int $limit): array
     {
         return DB::select(
-            'SELECT user_id, customer_name AS user_name, customer_email AS user_email, customer_phone AS user_phone, COUNT(*) AS order_count, SUM(total) AS total_spent
+            'SELECT user_id, COUNT(*) AS order_count, SUM(total) AS total_spent
              FROM orders
              WHERE status = \'completed\' AND created_at >= ? AND created_at <= ? AND user_id IS NOT NULL
-             GROUP BY user_id, customer_name, customer_email, customer_phone
+             GROUP BY user_id
              ORDER BY total_spent DESC
              LIMIT ' . (int) $limit,
-            [$this->sqlTime($range['start']), $this->sqlTime($range['end'])]
+            [$range['utc_start'], $range['utc_end']]
         );
     }
 
@@ -367,7 +501,7 @@ class AdminDashboardService
              GROUP BY c.id, c.name
              ORDER BY total_sold DESC
              LIMIT ' . (int) $limit,
-            [$this->sqlTime($range['start']), $this->sqlTime($range['end'])]
+            [$range['utc_start'], $range['utc_end']]
         );
     }
 
@@ -403,7 +537,7 @@ class AdminDashboardService
         return DB::table('product_reviews')
             ->leftJoin('products', 'products.id', '=', 'product_reviews.product_id')
             ->where('product_reviews.status', ProductReview::STATUS_APPROVED)
-            ->whereBetween('product_reviews.created_at', [$this->sqlTime($range['start']), $this->sqlTime($range['end'])])
+            ->whereBetween('product_reviews.created_at', [$range['utc_start'], $range['utc_end']])
             ->orderByDesc('product_reviews.created_at')
             ->limit($limit)
             ->get([
@@ -486,12 +620,42 @@ class AdminDashboardService
         return $out;
     }
 
-    private function countUsers(int $start, int $end): int
+    /**
+     * @param  array<string, mixed>|null  $collected
+     * @param  array<string, mixed>  $range
+     * @return list<array<string, mixed>>
+     */
+    private function cashKpis(?array $collected, array $range): array
     {
-        return (int) DB::table('users')->whereBetween('created_at', [$this->sqlTime($start), $this->sqlTime($end)])->count();
+        if ($collected === null) {
+            return [];
+        }
+        $hint = 'Trong ' . $range['label'];
+        $ready = ! empty($collected['available']);
+
+        return [
+            [
+                'key' => 'collected_cash', 'label' => 'Tiền đã thu', 'value' => $ready ? (int) $collected['amount'] : null,
+                'delta' => 0, 'format' => 'money', 'tone' => 'success', 'hint' => $hint,
+                'caption' => (string) $collected['note'], 'unavailable' => 'Chưa xác định', 'static_delta' => true,
+            ],
+            [
+                'key' => 'unverified_cod', 'label' => 'COD chưa xác minh', 'value' => $ready ? (int) $collected['unverified_cod_value'] : null,
+                'delta' => 0, 'format' => 'money', 'tone' => 'warning', 'hint' => $hint,
+                'caption' => $ready
+                    ? ((int) $collected['unverified_cod_orders'] . ' đơn hoàn thành chưa ghi nhận đã thu')
+                    : (string) $collected['note'],
+                'unavailable' => 'Chưa xác định', 'static_delta' => true,
+            ],
+        ];
     }
 
-    private function sumReceipts(int $start, int $end): float
+    private function countUsers(string $utcStart, string $utcEnd): int
+    {
+        return (int) DB::table('users')->whereBetween('created_at', [$utcStart, $utcEnd])->count();
+    }
+
+    private function sumReceipts(string $utcStart, string $utcEnd): float
     {
         if (! Schema::hasTable('stock_receipts')) {
             return 0;
@@ -500,27 +664,7 @@ class AdminDashboardService
         $row = DB::selectOne(
             'SELECT COALESCE(SUM(total_amount), 0) AS total FROM stock_receipts
              WHERE status = ? AND COALESCE(confirmed_at, created_at) >= ? AND COALESCE(confirmed_at, created_at) <= ?',
-            ['confirmed', $this->sqlTime($start), $this->sqlTime($end)]
-        );
-
-        return (float) ($row->total ?? 0);
-    }
-
-    private function sumCogs(int $start, int $end): float
-    {
-        if (! Schema::hasTable('order_items')) {
-            return 0;
-        }
-
-        $fifoExpr = Schema::hasColumn('order_items', 'fifo_cost_total')
-            ? "CASE WHEN o.cost_method = 'fifo' AND o.fifo_cost_total IS NOT NULL THEN o.fifo_cost_total ELSE o.qty * COALESCE(o.cost_price, 0) END"
-            : 'o.qty * COALESCE(o.cost_price, 0)';
-
-        $row = DB::selectOne(
-            "SELECT COALESCE(SUM({$fifoExpr}), 0) AS total
-             FROM order_items o INNER JOIN orders t ON t.id = o.order_id
-             WHERE t.status = 'completed' AND t.created_at >= ? AND t.created_at <= ?",
-            [$this->sqlTime($start), $this->sqlTime($end)]
+            ['confirmed', $utcStart, $utcEnd]
         );
 
         return (float) ($row->total ?? 0);
@@ -557,15 +701,24 @@ class AdminDashboardService
         return round((($current - $previous) / $previous) * 100, 1);
     }
 
-    private function parseDate(string $str, int $fallback): int
+    private function parseLocalDate(string $str, DateTimeImmutable $fallback): DateTimeImmutable
     {
         $str = trim($str);
         if ($str === '') {
             return $fallback;
         }
-        $ts = strtotime($str);
+        $parsed = DateTimeImmutable::createFromFormat('Y-m-d', $str, new DateTimeZone(ReportPeriod::TZ));
 
-        return $ts ? (int) $ts : $fallback;
+        return $parsed instanceof DateTimeImmutable ? $parsed : $fallback;
+    }
+
+    private function localDaySql(string $column): string
+    {
+        if (DB::connection()->getDriverName() === 'sqlite') {
+            return "date(datetime({$column}, '+7 hours'))";
+        }
+
+        return "DATE(CONVERT_TZ({$column}, '+00:00', '+07:00'))";
     }
 
     private function line(int $count, string $zero, string $template): string

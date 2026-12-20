@@ -26,7 +26,7 @@ class CheckoutRequest extends FormRequest
             'phone' => ['required', 'string', 'max:100'],
             'address' => ['required', 'string', 'max:255'],
             'message' => ['nullable', 'string', 'max:255'],
-            'payment' => ['nullable', 'string', 'max:32'],
+            'payment' => ['nullable', 'string', 'in:COD,cod'],
             'voucher_code' => ['nullable', 'string', 'max:40'],
         ];
     }

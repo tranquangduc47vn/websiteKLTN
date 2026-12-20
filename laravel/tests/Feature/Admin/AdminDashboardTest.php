@@ -15,8 +15,11 @@ class AdminDashboardTest extends AdminTestCase
 {
     public function test_guest_and_customer_cannot_open_dashboard(): void
     {
-        $this->get('/admin')->assertRedirect(route('admin.login'));
+        $this->get('/admin')->assertRedirect(route('admin.login'))
+            ->assertHeader('Cache-Control', 'max-age=0, must-revalidate, no-cache, no-store, private');
         $this->get('/admin/home')->assertRedirect(route('admin.login'));
+        $this->get('/admin/login')->assertOk()
+            ->assertHeader('Cache-Control', 'max-age=0, must-revalidate, no-cache, no-store, private');
 
         $customer = User::query()->create([
             'name' => 'B8 Customer',
@@ -55,6 +58,20 @@ class AdminDashboardTest extends AdminTestCase
             ->assertSee('Doanh thu')
             ->assertSee('Đơn đặt hàng')
             ->assertSee('Voucher');
+    }
+
+    public function test_failed_admin_login_shows_error_on_login_page(): void
+    {
+        $admin = $this->makeAdmin(Admin::ROLE_ADMIN);
+
+        $this->from('/admin/login')->post('/admin/login', [
+            'email' => $admin->email,
+            'password' => 'wrong-password',
+        ])->assertRedirect('/admin/login');
+
+        $this->get('/admin/login')
+            ->assertOk()
+            ->assertSee('Đăng nhập thất bại');
     }
 
     public function test_fake_session_login_cannot_bypass_guard(): void
@@ -152,9 +169,15 @@ class AdminDashboardTest extends AdminTestCase
         $this->withSession(['custom_cart' => $cart]);
 
         $this->get('/admin')->assertOk()
+            ->assertHeader('Cache-Control', 'max-age=0, must-revalidate, no-cache, no-store, private')
+            ->assertSee('event.persisted', false)
             ->assertSee('method="post"', false)
             ->assertSee('name="_token"', false)
             ->assertDontSee('href="' . route('admin.logout') . '"', false);
+
+        $this->get('/admin/login')
+            ->assertRedirect(route('admin.home'))
+            ->assertHeader('Cache-Control', 'max-age=0, must-revalidate, no-cache, no-store, private');
 
         $this->get('/admin/logout')->assertRedirect(route('admin.login'));
         $this->assertTrue(Auth::guard('admin')->check());
