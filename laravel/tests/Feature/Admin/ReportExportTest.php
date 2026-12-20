@@ -101,6 +101,7 @@ class ReportExportTest extends AdminTestCase
 
     public function test_inventory_voucher_and_dashboard_exports_are_read_only(): void
     {
+        $this->ensureReportVouchers();
         $jm10 = (int) DB::table('vouchers')->where('code', 'JM10')->value('used_count');
         $jm20 = (int) DB::table('vouchers')->where('code', 'JM20')->value('used_count');
         $stock = (int) DB::table('product_variants')->sum('stock');
@@ -131,6 +132,31 @@ class ReportExportTest extends AdminTestCase
         });
         $this->actingAs($this->makeAdmin(Admin::ROLE_ADMIN), 'admin');
         $this->post('/admin/export/excel/revenue', ['type' => 'day'])->assertStatus(419);
+    }
+
+    private function ensureReportVouchers(): void
+    {
+        foreach (['JM10' => 10, 'JM20' => 20] as $code => $percent) {
+            if (DB::table('vouchers')->where('code', $code)->exists()) {
+                continue;
+            }
+            DB::table('vouchers')->insert([
+                'code' => $code,
+                'name' => $code,
+                'description' => '',
+                'discount_type' => 'percent',
+                'discount_value' => $percent,
+                'min_order_amount' => 0,
+                'max_discount' => 0,
+                'usage_limit' => 0,
+                'used_count' => 0,
+                'per_user_limit' => 1,
+                'is_active' => 1,
+                'tier_min' => 'member',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
     }
 
     private function insertOrder(int $status, int $amount, int $created, string $name): int

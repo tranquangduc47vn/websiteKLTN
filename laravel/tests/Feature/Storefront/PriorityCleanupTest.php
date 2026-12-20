@@ -4,18 +4,18 @@ namespace Tests\Feature\Storefront;
 
 use App\Models\Catalog;
 use App\Models\ContentPage;
-use App\Models\Product;
 use App\Models\User;
 use App\Support\HtmlSanitizer;
 use App\Support\Storefront\Urls;
 use Illuminate\Support\Facades\DB;
 use Tests\LegacyMysqlTestCase;
+use Tests\Support\StorefrontProductFixture;
 
 class PriorityCleanupTest extends LegacyMysqlTestCase
 {
     public function test_legacy_product_and_catalog_urls_redirect_without_a_loop(): void
     {
-        $product = Product::query()->orderBy('id')->first();
+        $product = StorefrontProductFixture::firstViewable();
         $this->assertNotNull($product);
         $target = Urls::product($product);
 
@@ -38,7 +38,7 @@ class PriorityCleanupTest extends LegacyMysqlTestCase
     public function test_legacy_redirect_is_the_same_for_a_logged_in_customer(): void
     {
         $user = User::query()->orderBy('id')->first();
-        $product = Product::query()->orderBy('id')->first();
+        $product = StorefrontProductFixture::firstViewable();
         $this->assertNotNull($user);
         $this->assertNotNull($product);
 
@@ -54,7 +54,7 @@ class PriorityCleanupTest extends LegacyMysqlTestCase
         $this->assertStringNotContainsString('javascript:', HtmlSanitizer::clean('<a href="javascript:alert(1)">x</a>'));
         $this->assertStringContainsString('/upload/news/a.jpg', HtmlSanitizer::clean('<img src="/upload/news/a.jpg" alt="anh">'));
 
-        $product = Product::query()->orderBy('id')->first();
+        $product = StorefrontProductFixture::firstViewable();
         $this->assertNotNull($product);
         $original = (string) $product->content;
         try {

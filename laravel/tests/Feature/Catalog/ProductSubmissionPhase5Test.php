@@ -56,6 +56,21 @@ class ProductSubmissionPhase5Test extends TestCase
       $mod = $this->makeAdmin(Admin::ROLE_MOD);
       $this->actingAs($mod, 'admin');
 
+      // SQLite :memory: cấp id biến thể từ 1. Tạo biến thể sản phẩm khác trước
+      // để payload variant[1] không trùng id biến thể vừa tạo của bản nháp.
+      $foreignProductId = $this->insertProductRow((int) $mod->id, ProductSubmissionStatus::DRAFT);
+      DB::table('product_variants')->insert([
+          'product_id' => $foreignProductId,
+          'sku' => 'P5FOREIGN',
+          'color_name' => 'Đen',
+          'size_name' => 'M',
+          'cost_price' => 0,
+          'sale_price' => 0,
+          'stock' => 0,
+          'min_stock' => 1,
+          'status' => 'active',
+      ]);
+
       $this->post(route('admin.product-submissions.store'), [
           'name' => 'Mod HTTP draft',
           'catalog_id' => 5,
@@ -77,6 +92,8 @@ class ProductSubmissionPhase5Test extends TestCase
       $variant = ProductVariant::query()->where('product_id', $product->id)->first();
       $this->assertNotNull($variant);
       $this->assertSame(0.0, (float) $variant->cost_price);
+      $this->assertSame(0.0, (float) $variant->sale_price);
+      $this->assertSame(0.0, (float) DB::table('product_variants')->where('product_id', $foreignProductId)->value('cost_price'));
 
       $this->post(route('admin.product-submissions.submit', $product->id))->assertRedirect();
       $product->refresh();
