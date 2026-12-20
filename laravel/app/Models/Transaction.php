@@ -109,6 +109,11 @@ class Transaction extends BaseModel
         return $this->hasMany(UserPointLog::class, 'order_id');
     }
 
+    public function statusHistories(): HasMany
+    {
+        return $this->hasMany(OrderStatusHistory::class, 'order_id')->orderBy('created_at')->orderBy('id');
+    }
+
     public function isCompleted(): bool
     {
         return $this->status === self::STATUS_COMPLETED;
