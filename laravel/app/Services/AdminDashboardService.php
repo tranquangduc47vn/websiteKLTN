@@ -33,9 +33,9 @@ class AdminDashboardService
 
         return [
             'range' => $range,
-            'low_stock_threshold' => self::LOW_STOCK,
+            'low_stock_threshold' => (int) config('stock.default_min_stock', 5),
             'stock_alert_counts' => $perm['inventory'] ? [
-                'low' => $this->lowStockCount(self::LOW_STOCK),
+                'low' => $this->lowStockCount(),
                 'out' => $this->outOfStockCount(),
             ] : ['low' => 0, 'out' => 0],
             'totals' => [
@@ -48,7 +48,7 @@ class AdminDashboardService
             'pending_orders' => $perm['orders'] ? $this->pendingOrders(12) : [],
             'top_customers' => $perm['users'] ? $this->topCustomers($range, 6) : [],
             'top_categories' => $perm['catalog'] ? $this->topCategories($range, 6) : [],
-            'low_stock' => $perm['inventory'] ? $this->lowStock(self::LOW_STOCK, 8) : [],
+            'low_stock' => $perm['inventory'] ? $this->lowStock(8) : [],
             'recent_reviews' => $perm['products'] ? $this->recentReviews($range, 15) : [],
             'notify_groups' => $this->notifications($admin, $perm, $range),
             'perm' => $perm,
@@ -126,7 +126,7 @@ class AdminDashboardService
     private function kpis(array $cur, array $prev, array $range): array
     {
         $hint = 'Trong ' . $range['label'];
-        $low = $this->lowStockCount(self::LOW_STOCK);
+        $low = $this->lowStockCount();
 
         $item = function (string $key, string $label, float|int $value, float|int $previous, string $format, bool $static = false, string $extraHint = '') use ($hint) {
             return [
@@ -148,7 +148,7 @@ class AdminDashboardService
             $item('completed', 'Đơn hoàn thành', $cur['s3'], $prev['s3'], 'int'),
             $item('cancelled', 'Đơn đã hủy', $cur['s4'], $prev['s4'], 'int'),
             $item('new_users', 'Khách hàng mới', $this->countUsers($range['start'], $range['end']), $this->countUsers($range['prev_start'], $range['prev_end']), 'int'),
-            $item('low_stock', 'Sản phẩm sắp hết', $low, 0, 'int', true, 'Tồn ≤ ' . self::LOW_STOCK),
+            $item('low_stock', 'Biến thể sắp hết', $low, 0, 'int', true, 'Tồn ≤ ngưỡng biến thể'),
         ];
     }
 
@@ -372,16 +372,24 @@ class AdminDashboardService
     }
 
     /** @return list<object> */
-    private function lowStock(int $threshold, int $limit): array
+    private function lowStock(int $limit): array
     {
-        return DB::table('products')
-            ->select(['products.id', 'products.name', 'products.list_price as price'])
-            ->selectRaw("(SELECT path FROM product_images WHERE product_id = products.id AND variant_id IS NULL AND is_primary = 1 ORDER BY id LIMIT 1) as image_link")
-            ->selectRaw("(SELECT COALESCE(SUM(stock),0) FROM product_variants WHERE product_id = products.id AND status = 'active') as quantity")
-            ->whereRaw("(SELECT COALESCE(SUM(stock),0) FROM product_variants WHERE product_id = products.id AND status = 'active') <= ?", [$threshold])
-            ->orderBy('quantity')
+        return DB::table('product_variants')
+            ->join('products', 'products.id', '=', 'product_variants.product_id')
+            ->where('product_variants.status', 'active')
+            ->where('product_variants.stock', '>', 0)
+            ->whereColumn('product_variants.stock', '<=', 'product_variants.min_stock')
+            ->orderBy('product_variants.stock')
             ->limit($limit)
-            ->get()
+            ->get([
+                'products.id',
+                'products.name',
+                'product_variants.sku',
+                'product_variants.color_name',
+                'product_variants.size_name',
+                'product_variants.stock as quantity',
+                'product_variants.min_stock',
+            ])
             ->all();
     }
 
@@ -437,8 +445,8 @@ class AdminDashboardService
         }
 
         if (! empty($perm['inventory'])) {
-            $low = $this->lowStockCount(self::LOW_STOCK);
-            $out = $this->lowStockCount(0);
+            $low = $this->lowStockCount();
+            $out = $this->outOfStockCount();
             $groups[] = [
                 'title' => 'Kho hàng',
                 'icon' => 'fa-solid fa-boxes-stacked',
@@ -446,8 +454,8 @@ class AdminDashboardService
                 'action_label' => ($low + $out) > 0 ? 'Xử lý' : 'Xem chi tiết',
                 'action_url' => url('admin/inventory'),
                 'lines' => [
-                    $this->line($low, 'Không có sản phẩm sắp hết hàng.', 'Có %s sản phẩm sắp hết hàng (≤ ' . self::LOW_STOCK . ').'),
-                    $this->line($out, 'Không có sản phẩm hết hàng.', 'Có %s sản phẩm đã hết hàng.'),
+                    $this->line($low, 'Không có biến thể sắp hết hàng.', 'Có %s biến thể sắp hết hàng theo ngưỡng tối thiểu.'),
+                    $this->line($out, 'Không có biến thể hết hàng.', 'Có %s biến thể đã hết hàng.'),
                 ],
             ];
         }
@@ -570,17 +578,20 @@ class AdminDashboardService
         return date('Y-m-d H:i:s', $unix);
     }
 
-    private function lowStockCount(int $threshold): int
+    private function lowStockCount(): int
     {
-        return (int) DB::table('products')
-            ->whereRaw("(SELECT COALESCE(SUM(stock),0) FROM product_variants WHERE product_id = products.id AND status = 'active') <= ?", [$threshold])
+        return (int) DB::table('product_variants')
+            ->where('status', 'active')
+            ->where('stock', '>', 0)
+            ->whereColumn('stock', '<=', 'min_stock')
             ->count();
     }
 
     private function outOfStockCount(): int
     {
-        return (int) DB::table('products')
-            ->whereRaw("(SELECT COALESCE(SUM(stock),0) FROM product_variants WHERE product_id = products.id AND status = 'active') <= 0")
+        return (int) DB::table('product_variants')
+            ->where('status', 'active')
+            ->where('stock', '<=', 0)
             ->count();
     }
 }
