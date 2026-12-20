@@ -150,6 +150,7 @@ class ProductAiDescriptionTest extends AdminTestCase
             $mock->shouldReceive('resolveForFeature')
                 ->with(AiFeature::PRODUCT_DESCRIPTION)
                 ->andReturn(AiModelCredentials::fromEnvGemini());
+            $mock->shouldReceive('resolveConfigurationId')->andReturn(null);
         });
 
         Http::fake([

@@ -3,29 +3,30 @@
 namespace Tests\Feature;
 
 use App\Database\MigrationSafetyGuard;
-use App\Database\V2SchemaBaseline;
 use Illuminate\Support\Facades\DB;
 use Tests\LegacyMysqlTestCase;
+use Tests\Support\TestDatabaseGuard;
 
 class MigrationSafetyTest extends LegacyMysqlTestCase
 {
-    public function test_guard_blocks_schema_commands_on_v2_database_without_baseline(): void
+    public function test_guard_blocks_destructive_schema_commands_on_isolated_test_database(): void
     {
         $guard = app(MigrationSafetyGuard::class);
         $orders = (int) DB::table('orders')->count();
         $migrationRows = DB::table('migrations')->count();
+        $database = TestDatabaseGuard::expectedMysqlDatabase();
 
-        $reason = $guard->blockReason('migrate');
-        $this->assertNotNull($reason);
-        $this->assertStringContainsString('webshop_phase2_audit', $reason);
-        $this->assertStringContainsString(V2SchemaBaseline::MIGRATION, $reason);
+        $this->assertSame($database, $guard->actualDatabase());
+        $this->assertNotSame('webshop', $guard->actualDatabase());
+        $this->assertContains($database, TestDatabaseGuard::ALLOWED_MYSQL_DATABASES);
         $this->assertNotNull($guard->blockReason('migrate:fresh'));
-        $this->assertNotNull($guard->blockReason('migrate:rollback'));
+        $this->assertNotNull($guard->blockReason('migrate:refresh'));
+        $this->assertNotNull($guard->blockReason('migrate:reset'));
         $this->assertNotNull($guard->blockReason('db:wipe'));
         $this->assertNull($guard->blockReason('about'));
-        $this->assertSame('webshop_phase2_audit', $guard->actualDatabase());
+        // Test DB đã có baseline V2 nên migrate/rollback không bị chặn như live webshop.
+        $this->assertTrue($guard->baselineRecorded());
         $this->assertSame([], $guard->dangerousFilesInUse());
-        $this->assertFalse($guard->baselineRecorded());
         $this->assertSame($orders, (int) DB::table('orders')->count());
         $this->assertSame($migrationRows, DB::table('migrations')->count());
     }
