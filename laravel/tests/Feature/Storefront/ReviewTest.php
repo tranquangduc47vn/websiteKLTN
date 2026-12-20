@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\LegacyMysqlTestCase;
+use Tests\Support\StorefrontProductFixture;
 
 class ReviewTest extends LegacyMysqlTestCase
 {
@@ -176,12 +177,13 @@ class ReviewTest extends LegacyMysqlTestCase
 
     private function productId(): int
     {
-        $id = (int) DB::table('products')->orderBy('id')->value('id');
+        $product = StorefrontProductFixture::firstViewable();
+        $this->assertNotNull($product);
+        $id = (int) $product->id;
         if (! isset($this->rates[$id])) {
-            $row = DB::table('products')->where('id', $id)->first(['rating_count', 'rating_total']);
             $this->rates[$id] = [
-                'rating_count' => (int) $row->rating_count,
-                'rating_total' => (int) $row->rating_total,
+                'rating_count' => (int) $product->rating_count,
+                'rating_total' => (int) $product->rating_total,
             ];
         }
 

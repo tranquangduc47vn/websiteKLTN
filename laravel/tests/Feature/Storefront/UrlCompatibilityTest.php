@@ -6,6 +6,7 @@ use App\Models\Catalog;
 use App\Support\Storefront\Slug;
 use App\Support\Storefront\Urls;
 use Tests\LegacyMysqlTestCase;
+use Tests\Support\ReservedCatalogFixture;
 
 class UrlCompatibilityTest extends LegacyMysqlTestCase
 {
@@ -27,13 +28,7 @@ class UrlCompatibilityTest extends LegacyMysqlTestCase
 
     public function test_reserved_category_uses_namespace_and_functional_routes_stay(): void
     {
-        $catalog = null;
-        foreach (Catalog::query()->orderBy('id')->get() as $row) {
-            if (in_array(Slug::make($row->name), ['ban-chay', 'khuyen-mai', 'tin-tuc'], true)) {
-                $catalog = $row;
-                break;
-            }
-        }
+        $catalog = ReservedCatalogFixture::firstReserved();
         $this->assertNotNull($catalog);
         $slug = Slug::make($catalog->name);
         $target = Urls::category($catalog);
@@ -71,13 +66,7 @@ class UrlCompatibilityTest extends LegacyMysqlTestCase
     {
         $this->app->detectEnvironment(fn () => 'production');
 
-        $catalog = null;
-        foreach (Catalog::query()->orderBy('id')->get() as $row) {
-            if (Urls::isReservedCatalogSlug(Slug::make($row->name)) && Slug::make($row->name) !== 'danh-muc') {
-                $catalog = $row;
-                break;
-            }
-        }
+        $catalog = ReservedCatalogFixture::firstReserved();
         $this->assertNotNull($catalog);
 
         $sitemap = $this->get('/sitemap.xml')->assertOk();
