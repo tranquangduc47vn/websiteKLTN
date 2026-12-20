@@ -663,6 +663,12 @@ Route::prefix('admin')->name('admin.')->group(function () {
                 ->where('path', '.*')->name('admin.path');
         });
 
+        Route::middleware('admin.permission:audit.view')->group(function () {
+            Route::get('audit-logs', [\App\Http\Controllers\Admin\AuditLogController::class, 'index'])->name('audit-logs.index');
+            Route::get('audit-logs/{id}', [\App\Http\Controllers\Admin\AuditLogController::class, 'show'])
+                ->whereNumber('id')->name('audit-logs.show');
+        });
+
         Route::middleware('admin.permission:catalog.manage')->group(function () {
             Route::get('catalog', [\App\Http\Controllers\Admin\CatalogController::class, 'index'])->name('catalog.index');
             Route::match(['get', 'post'], 'catalog/{path}', [\App\Http\Controllers\Admin\CatalogController::class, 'handlePath'])

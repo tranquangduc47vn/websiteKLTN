@@ -104,13 +104,14 @@ class OrderCustomerTest extends AdminTestCase
             ->assertOk()
             ->assertSee($token);
 
-        $this->get('/admin/orders/accept/' . $first)->assertRedirect(url('admin/orders/detail/' . $first));
+        $this->post('/admin/orders/accept/' . $first)->assertRedirect(url('admin/orders/detail/' . $first));
         $this->assertSame('confirmed', Transaction::query()->find($first)->status);
-        $this->get('/admin/orders/accept/' . $first)
+        $this->post('/admin/orders/accept/' . $first)
             ->assertRedirect(url('admin/orders/detail/' . $first))
             ->assertSessionHas('message_fail', 'Chỉ có thể xác nhận đơn đang ở trạng thái chờ xử lý.');
 
-        $this->get('/admin/orders/complete/' . $first)->assertSessionHas('message_success');
+        $this->post('/admin/orders/ship/' . $first);
+        $this->post('/admin/orders/complete/' . $first)->assertSessionHas('message_success');
         $product->refresh();
         $buyer->refresh();
         $this->assertSame('completed', Transaction::query()->find($first)->status);

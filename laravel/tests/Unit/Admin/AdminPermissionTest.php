@@ -26,7 +26,7 @@ class AdminPermissionTest extends TestCase
             $this->assertFalse(AdminPermission::can($user, $permission), $permission);
         }
 
-        foreach (['product.review', 'product.price', 'product.publish', 'voucher.manage', 'staff.manage', 'inventory.adjust'] as $permission) {
+        foreach (['product.review', 'product.price', 'product.publish', 'voucher.manage', 'staff.manage', 'inventory.adjust', 'audit.view'] as $permission) {
             $this->assertTrue(AdminPermission::can($admin, $permission), $permission);
             $this->assertFalse(AdminPermission::can($mod, $permission), $permission);
             $this->assertFalse(AdminPermission::can($user, $permission), $permission);

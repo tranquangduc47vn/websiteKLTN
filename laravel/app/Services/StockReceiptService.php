@@ -24,6 +24,7 @@ class StockReceiptService
         private readonly InventoryService $inventory,
         private readonly VariantStockService $variants,
         private readonly StockReceiptMarginValidator $margins,
+        private readonly AuditLogService $audit,
     ) {
     }
 
@@ -163,6 +164,16 @@ class StockReceiptService
                 $receipt->total_amount = $applied;
                 $receipt->save();
 
+                $this->audit->record(
+                    'stock.receipt.confirm',
+                    'Xác nhận phiếu nhập ' . $receipt->receipt_code,
+                    'stock_receipt',
+                    (int) $receipt->id,
+                    ['status' => StockReceipt::STATUS_DRAFT],
+                    ['status' => StockReceipt::STATUS_CONFIRMED, 'receipt_code' => (string) $receipt->receipt_code],
+                    'stock.receipt.confirm:' . $receipt->id
+                );
+
                 return ['ok' => true, 'message' => 'Đã xác nhận phiếu ' . $receipt->receipt_code . ' và cộng tồn kho.'];
             });
         } catch (RuntimeException $e) {
@@ -266,6 +277,15 @@ class StockReceiptService
                         $receipt->total_amount = $amount;
                         $receipt->save();
                     }
+                    $this->audit->record(
+                        'stock.receipt.confirm',
+                        'Nhập kho phiếu ' . $code,
+                        'stock_receipt',
+                        (int) $receipt->id,
+                        null,
+                        ['status' => StockReceipt::STATUS_CONFIRMED, 'receipt_code' => $code],
+                        'stock.receipt.confirm:' . $receipt->id
+                    );
                 }
 
                 return [

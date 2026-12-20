@@ -62,7 +62,7 @@ class UserController extends Controller
             'view' => $this->view($id),
             'order' => $this->ordersOf($id),
             'detail' => $this->detail($id),
-            'accept' => $this->accept($id),
+            'accept' => $this->accept($request, $id),
             'del' => $this->destroy($request, $id),
             'deldetail' => $this->removeLine($request, $id),
             default => abort(404),
@@ -113,8 +113,11 @@ class UserController extends Controller
         ]);
     }
 
-    private function accept(int $id): RedirectResponse
+    private function accept(Request $request, int $id): RedirectResponse
     {
+        if (! $request->isMethod('post')) {
+            abort(404);
+        }
         if ($denied = $this->denyOrderManage()) {
             return $denied;
         }

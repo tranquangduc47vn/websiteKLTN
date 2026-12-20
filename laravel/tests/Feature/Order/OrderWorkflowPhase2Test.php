@@ -23,7 +23,7 @@ class OrderWorkflowPhase2Test extends OrderTestCase
 
         $admin = $this->makeAdmin(Admin::ROLE_ADMIN);
         $this->actingAs($admin, 'admin');
-        $this->get('/admin/orders/accept/' . $orderId)
+        $this->post('/admin/orders/accept/' . $orderId)
             ->assertRedirect(url('admin/orders/detail/' . $orderId));
 
         $this->assertSame('confirmed', Transaction::query()->find($orderId)->status);
@@ -41,10 +41,10 @@ class OrderWorkflowPhase2Test extends OrderTestCase
         [, $orderId] = $this->placeCodOrder();
         $admin = $this->makeAdmin(Admin::ROLE_ADMIN);
         $this->actingAs($admin, 'admin');
-        $this->get('/admin/orders/accept/' . $orderId)->assertSessionHas('message_success');
+        $this->post('/admin/orders/accept/' . $orderId)->assertSessionHas('message_success');
         $count = $this->historyCount($orderId);
 
-        $this->get('/admin/orders/accept/' . $orderId)
+        $this->post('/admin/orders/accept/' . $orderId)
             ->assertSessionHas('message_fail', 'Chỉ có thể xác nhận đơn đang ở trạng thái chờ xử lý.');
 
         $this->assertSame('confirmed', Transaction::query()->find($orderId)->status);
@@ -58,9 +58,9 @@ class OrderWorkflowPhase2Test extends OrderTestCase
         $this->actingAs($admin, 'admin');
         $before = $this->historyCount($orderId);
 
-        $this->get('/admin/orders/ship/' . $orderId)
+        $this->post('/admin/orders/ship/' . $orderId)
             ->assertSessionHas('message_fail', 'Chỉ có thể giao hàng khi đơn đã được xác nhận.');
-        $this->get('/admin/orders/complete/' . $orderId)
+        $this->post('/admin/orders/complete/' . $orderId)
             ->assertSessionHas('message_fail', 'Đơn cần được xác nhận và chuyển giao trước khi hoàn thành.');
 
         $this->assertSame('pending', Transaction::query()->find($orderId)->status);
@@ -102,8 +102,8 @@ class OrderWorkflowPhase2Test extends OrderTestCase
         [, $orderId] = $this->placeCodOrder();
         $this->actingAs($this->makeAdmin(Admin::ROLE_USER), 'admin');
 
-        $this->get('/admin/orders/accept/' . $orderId)->assertRedirect(route('admin.home'));
-        $this->get('/admin/orders/ship/' . $orderId)->assertRedirect(route('admin.home'));
+        $this->post('/admin/orders/accept/' . $orderId)->assertRedirect(route('admin.home'));
+        $this->post('/admin/orders/ship/' . $orderId)->assertRedirect(route('admin.home'));
         $this->post('/admin/orders/cancel/' . $orderId, ['reason' => 'nope'])->assertRedirect(route('admin.home'));
 
         $this->assertSame('pending', Transaction::query()->find($orderId)->status);
@@ -117,8 +117,8 @@ class OrderWorkflowPhase2Test extends OrderTestCase
         $this->actingAs($mod, 'admin');
 
         $this->get('/admin/orders/detail/' . $orderId)->assertOk()->assertSee('Lịch sử trạng thái');
-        $this->get('/admin/orders/accept/' . $orderId)->assertSessionHas('message_success');
-        $this->get('/admin/orders/ship/' . $orderId)->assertSessionHas('message_success');
+        $this->post('/admin/orders/accept/' . $orderId)->assertSessionHas('message_success');
+        $this->post('/admin/orders/ship/' . $orderId)->assertSessionHas('message_success');
         $this->assertSame('packed', Transaction::query()->find($orderId)->status);
         $this->assertSame(3, $this->historyCount($orderId));
 
@@ -130,8 +130,8 @@ class OrderWorkflowPhase2Test extends OrderTestCase
         [$user, $orderId] = $this->placeCodOrder();
         $admin = $this->makeAdmin(Admin::ROLE_ADMIN);
         $this->actingAs($admin, 'admin');
-        $this->get('/admin/orders/accept/' . $orderId);
-        $this->get('/admin/orders/ship/' . $orderId);
+        $this->post('/admin/orders/accept/' . $orderId);
+        $this->post('/admin/orders/ship/' . $orderId);
         $this->assertSame('packed', Transaction::query()->find($orderId)->status);
         $history = $this->historyCount($orderId);
 
@@ -175,7 +175,7 @@ class OrderWorkflowPhase2Test extends OrderTestCase
         $this->assertSame('cancelled', Transaction::query()->find($orderId)->status);
         $history = $this->historyCount($orderId);
 
-        $this->get('/admin/orders/accept/' . $orderId)
+        $this->post('/admin/orders/accept/' . $orderId)
             ->assertSessionHas('message_fail', 'Chỉ có thể xác nhận đơn đang ở trạng thái chờ xử lý.');
 
         $this->assertSame('cancelled', Transaction::query()->find($orderId)->status);

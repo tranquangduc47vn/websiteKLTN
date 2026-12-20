@@ -21,6 +21,7 @@ final class ProductSubmissionService
     public function __construct(
         private readonly ProductAdminService $products,
         private readonly ProductImageStore $images,
+        private readonly \App\Services\AuditLogService $audit,
     ) {}
 
     public function workflowReady(): bool
@@ -120,7 +121,18 @@ final class ProductSubmissionService
                 'Tạo bản nháp'
             );
 
-            return $product->fresh();
+            $fresh = $product->fresh();
+            $this->audit->record(
+                'product.create',
+                'Tạo đề xuất sản phẩm ' . (string) $fresh->name,
+                'product',
+                (int) $fresh->id,
+                null,
+                ['name' => (string) $fresh->name, 'submission_status' => (string) $fresh->submission_status],
+                'product.create:' . $fresh->id
+            );
+
+            return $fresh;
         });
     }
 
@@ -239,6 +251,15 @@ final class ProductSubmissionService
                     $adminId,
                     $note
                 );
+                $this->audit->record(
+                    'product.review_approve',
+                    'Duyệt nội dung sản phẩm #' . $product->id,
+                    'product',
+                    (int) $product->id,
+                    ['submission_status' => ProductSubmissionStatus::PENDING],
+                    ['submission_status' => ProductSubmissionStatus::APPROVED],
+                    'product.review_approve:' . $product->id
+                );
             });
         } catch (RuntimeException $e) {
             return ['ok' => false, 'message' => $e->getMessage()];
@@ -282,6 +303,15 @@ final class ProductSubmissionService
                     ProductSubmissionStatus::REJECTED,
                     $adminId,
                     $reason
+                );
+                $this->audit->record(
+                    'product.review_reject',
+                    'Từ chối nội dung sản phẩm #' . $product->id,
+                    'product',
+                    (int) $product->id,
+                    ['submission_status' => ProductSubmissionStatus::PENDING],
+                    ['submission_status' => ProductSubmissionStatus::REJECTED, 'reason' => $reason],
+                    'product.review_reject:' . $product->id . ':' . md5($reason)
                 );
             });
         } catch (RuntimeException $e) {

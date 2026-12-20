@@ -4,6 +4,7 @@ namespace App\Services\Catalog;
 
 use App\Models\Product;
 use App\Models\ProductSalePriceHistory;
+use App\Services\AuditLogService;
 use App\Support\Catalog\ProductSalePriceStatus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -14,6 +15,10 @@ use RuntimeException;
  */
 final class ProductSalePriceService
 {
+    public function __construct(private readonly AuditLogService $audit)
+    {
+    }
+
     public function isWorkflowEnabled(): bool
     {
         return Schema::hasColumn('products', 'sale_price_status');
@@ -242,6 +247,15 @@ final class ProductSalePriceService
                 $adminId > 0 ? $adminId : null,
                 $note
             );
+            $this->audit->record(
+                'product.price_approve',
+                'Duyệt giá bán sản phẩm #' . $product->id,
+                'product',
+                (int) $product->id,
+                ['list_price' => $prevList, 'discount_amount' => $prevDisc],
+                ['list_price' => $listF, 'discount_amount' => $discF],
+                'product.price_approve:' . $product->id . ':' . $listF . ':' . $discF
+            );
         });
 
         return ['ok' => true, 'message' => 'Đã duyệt giá bán cho sản phẩm «' . $product->name . '».'];
@@ -284,6 +298,14 @@ final class ProductSalePriceService
                 (float) $product->discount_amount,
                 $adminId > 0 ? $adminId : null,
                 $note
+            );
+            $this->audit->record(
+                'product.price_reject',
+                'Từ chối giá bán sản phẩm #' . $product->id,
+                'product',
+                (int) $product->id,
+                ['pending_list_price' => $pendingList, 'pending_discount_amount' => $pendingDisc],
+                ['sale_price_status' => $nextStatus]
             );
         });
 

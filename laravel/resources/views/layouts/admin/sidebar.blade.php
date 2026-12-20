@@ -106,6 +106,7 @@
 	];
 	$system = [
 		['slug' => 'admin', 'url' => url('admin/admin'), 'icon' => 'fa-solid fa-user-shield', 'label' => 'Nhân viên'],
+		['permission' => 'audit.view', 'slug' => 'audit-logs', 'url' => url('admin/audit-logs'), 'icon' => 'fa-solid fa-clipboard-list', 'label' => 'Nhật ký thao tác'],
 	];
 	$aiNav = [
 		['permission' => 'ai.manage', 'slug' => 'ai-usage', 'url' => url('admin/ai-usage'), 'icon' => 'fa-solid fa-chart-line', 'label' => 'Thống kê sử dụng'],

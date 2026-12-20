@@ -31,6 +31,7 @@ class ProductAdminService
         private readonly ProductSalePriceService $salePrices,
         private readonly ProductAdminMarginValidator $marginValidator,
         private readonly VariantCostPriceHistoryService $variantCostHistory,
+        private readonly AuditLogService $audit,
     ) {
     }
 
@@ -271,7 +272,18 @@ class ProductAdminService
                     );
                 $priceNote = (string) ($priceResult['message'] ?? '');
 
-                return $product->fresh();
+                $fresh = $product->fresh();
+                $this->audit->record(
+                    'product.create',
+                    'Tạo sản phẩm ' . (string) $fresh->name,
+                    'product',
+                    (int) $fresh->id,
+                    null,
+                    ['name' => (string) $fresh->name, 'code' => (string) $fresh->code],
+                    'product.create:' . $fresh->id
+                );
+
+                return $fresh;
             });
         } catch (\Throwable $e) {
             foreach ($stored as $name) {
@@ -377,6 +389,14 @@ class ProductAdminService
                         $adminId
                     );
                 $priceNote = (string) ($priceResult['message'] ?? '');
+                $this->audit->record(
+                    'product.update',
+                    'Cập nhật sản phẩm #' . $product->id,
+                    'product',
+                    (int) $product->id,
+                    ['name' => (string) $product->getOriginal('name')],
+                    ['name' => (string) $data['name'], 'status' => (string) $data['status']]
+                );
             });
         } catch (\Throwable $e) {
             foreach ($newFiles as $name) {
@@ -690,6 +710,14 @@ class ProductAdminService
                         if ($adminId !== null && $adminId > 0) {
                             $this->variantCostHistory->append($variantId, $oldCost, $cost, $adminId);
                         }
+                        $this->audit->record(
+                            'product.cost_change',
+                            'Đổi giá vốn biến thể #' . $variantId,
+                            'product_variant',
+                            $variantId,
+                            ['cost_price' => $oldCost],
+                            ['cost_price' => $cost]
+                        );
                     }
                 }
             }

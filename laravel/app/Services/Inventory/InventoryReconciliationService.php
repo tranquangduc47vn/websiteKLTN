@@ -20,6 +20,7 @@ final class InventoryReconciliationService
     public function __construct(
         private readonly InventoryService $inventory,
         private readonly FifoInventoryService $fifo,
+        private readonly \App\Services\AuditLogService $audit,
     ) {
     }
 
@@ -93,6 +94,16 @@ final class InventoryReconciliationService
                     ]);
                 }
 
+                $this->audit->record(
+                    'inventory.reconciliation.create',
+                    'Lập phiếu đối soát ' . $sheet->code,
+                    'inventory_reconciliation',
+                    (int) $sheet->id,
+                    null,
+                    ['status' => InventoryReconciliation::STATUS_PENDING, 'code' => (string) $sheet->code],
+                    'inventory.reconciliation.create:' . $sheet->id
+                );
+
                 return (int) $sheet->id;
             });
         } catch (RuntimeException $e) {
@@ -150,7 +161,8 @@ final class InventoryReconciliationService
                         (int) $line->variant_id,
                         (int) $line->counted_qty,
                         $note,
-                        $approvedBy
+                        $approvedBy,
+                        false
                     );
                     if (empty($result['ok'])) {
                         throw new RuntimeException((string) ($result['message'] ?? 'Điều chỉnh kho thất bại.'));
@@ -170,6 +182,16 @@ final class InventoryReconciliationService
                 $sheet->approved_by = $approvedBy;
                 $sheet->approved_at = now();
                 $sheet->save();
+
+                $this->audit->record(
+                    'inventory.reconciliation.approve',
+                    'Duyệt phiếu đối soát ' . $sheet->code,
+                    'inventory_reconciliation',
+                    (int) $sheet->id,
+                    ['status' => InventoryReconciliation::STATUS_PENDING],
+                    ['status' => InventoryReconciliation::STATUS_APPROVED, 'code' => (string) $sheet->code],
+                    'inventory.reconciliation.approve:' . $sheet->id
+                );
             });
         } catch (RuntimeException $e) {
             return ['ok' => false, 'message' => $e->getMessage()];

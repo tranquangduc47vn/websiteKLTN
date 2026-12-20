@@ -22,6 +22,7 @@ class OrderAdminService
         private readonly LoyaltyService $loyalty,
         private readonly FifoInventoryService $fifo,
         private readonly OrderStatusHistoryService $history,
+        private readonly AuditLogService $audit,
     ) {
     }
 
@@ -85,6 +86,7 @@ class OrderAdminService
             $order->status = Transaction::STATUS_CONFIRMED;
             $order->save();
             $this->history->record($order, $from, Transaction::STATUS_CONFIRMED);
+            $this->auditOrderStatus($order, $from, Transaction::STATUS_CONFIRMED);
 
             return null;
         }, 'Xác nhận đơn đặt hàng thành công');
@@ -101,6 +103,7 @@ class OrderAdminService
             $order->status = Transaction::STATUS_PACKED;
             $order->save();
             $this->history->record($order, $from, Transaction::STATUS_PACKED);
+            $this->auditOrderStatus($order, $from, Transaction::STATUS_PACKED);
 
             return null;
         }, 'Cập nhật trạng thái đơn hàng: Đang giao hàng');
@@ -126,6 +129,7 @@ class OrderAdminService
             $order->save();
             $this->loyalty->creditOrderCompleted($order);
             $this->history->record($order, $from, Transaction::STATUS_COMPLETED);
+            $this->auditOrderStatus($order, $from, Transaction::STATUS_COMPLETED);
 
             return null;
         }, 'Đơn đặt hàng đã hoàn thành xuất sắc!');
@@ -154,6 +158,7 @@ class OrderAdminService
             $order->cancel_reason = $reason;
             $order->save();
             $this->history->record($order, $from, Transaction::STATUS_CANCELLED, $reason);
+            $this->auditOrderStatus($order, $from, Transaction::STATUS_CANCELLED, $reason);
 
             return null;
         }, 'Đã cập nhật trạng thái đơn hàng: Hủy/Hoàn trả.');
@@ -282,6 +287,20 @@ class OrderAdminService
         }
 
         return ['ok' => true, 'message' => $success, 'to' => $detail];
+    }
+
+    private function auditOrderStatus(Transaction $order, string $from, string $to, ?string $note = null): void
+    {
+        $action = $to === Transaction::STATUS_CANCELLED ? 'order.cancel' : 'order.status';
+        $this->audit->record(
+            $action,
+            'Đơn #' . $order->id . ': ' . $from . ' → ' . $to,
+            'order',
+            (int) $order->id,
+            ['status' => $from],
+            ['status' => $to, 'note' => $note],
+            'order.status:' . $order->id . ':' . $to
+        );
     }
 
     private function applyBuyed(int $transactionId): void

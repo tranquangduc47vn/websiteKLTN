@@ -47,7 +47,7 @@ class RbacHardeningTest extends AdminTestCase
         }
         $this->post('/admin/users/del/1')->assertRedirect(route('admin.login'));
         $this->post('/admin/users/deldetail/1')->assertRedirect(route('admin.login'));
-        $this->get('/admin/users/accept/1')->assertRedirect(route('admin.login'));
+        $this->post('/admin/users/accept/1')->assertRedirect(route('admin.login'));
         $this->post('/admin/posts/add', ['title' => 'RBAC-guest', 'content' => 'x'])->assertRedirect(route('admin.login'));
         $this->assertFalse(Auth::guard('admin')->check());
     }
@@ -72,9 +72,9 @@ class RbacHardeningTest extends AdminTestCase
         }
 
         $this->post('/admin/users/del/' . $buyer->id)->assertRedirect(route('admin.home'));
-        $this->get('/admin/users/accept/' . $orderId)->assertRedirect(route('admin.home'));
+        $this->post('/admin/users/accept/' . $orderId)->assertRedirect(route('admin.home'));
         $this->post('/admin/users/deldetail/' . $lineId)->assertRedirect(route('admin.home'));
-        $this->get('/admin/orders/accept/' . $orderId)->assertRedirect(route('admin.home'));
+        $this->post('/admin/orders/accept/' . $orderId)->assertRedirect(route('admin.home'));
         $this->post('/admin/orders/deldetail/' . $lineId)->assertRedirect(route('admin.home'));
         $this->post('/admin/posts/add', ['title' => 'RBAC-user-news', 'content' => '<p>x</p>'])
             ->assertRedirect(route('admin.home'));
@@ -107,7 +107,7 @@ class RbacHardeningTest extends AdminTestCase
         $this->get('/admin/pages')->assertOk();
         $this->get('/admin/store')->assertOk();
         $this->get('/admin/orders')->assertOk();
-        $this->get('/admin/orders/accept/' . $orderId)->assertRedirect(url('admin/orders/detail/' . $orderId));
+        $this->post('/admin/orders/accept/' . $orderId)->assertRedirect(url('admin/orders/detail/' . $orderId));
         $this->assertSame('confirmed', (string) Transaction::query()->find($orderId)->status);
 
         $this->get('/admin/voucher')->assertRedirect(route('admin.home'));
