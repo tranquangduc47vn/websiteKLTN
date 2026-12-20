@@ -53,7 +53,7 @@ final class AdminPermission
             'product.submit' => $isStaff,
             'product.review' => $isAdmin,
             'product.price', 'product.publish', 'product.catalog_write' => $isAdmin,
-            'stock.manage', 'product.manage', 'catalog.manage', 'banner.manage', 'content.manage' => $isStaff,
+            'stock.manage', 'product.manage', 'catalog.manage', 'banner.manage', 'content.manage', 'users.manage' => $isStaff,
             'voucher.manage' => $isAdmin,
             'product.delete_single', 'product.delete', 'product.bulk_delete',
             'catalog.delete', 'staff.delete', 'staff.grant_admin', 'staff.edit_admin', 'staff.manage' => $isAdmin,

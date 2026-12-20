@@ -7,14 +7,16 @@ use App\Models\Transaction;
 use App\Models\User;
 use App\Services\LoyaltyService;
 use App\Services\OrderAdminService;
+use App\Support\Admin\AdminPermission;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 /**
  * B10 — Khách hàng admin. Port CI3 admin/User.
- * Chỉ cần đăng nhập admin (CI3 không gọi admin_can riêng).
+ * users.manage = Admin + Mod. accept / deldetail còn cần order.manage.
  */
 class UserController extends Controller
 {
@@ -113,6 +115,10 @@ class UserController extends Controller
 
     private function accept(int $id): RedirectResponse
     {
+        if ($denied = $this->denyOrderManage()) {
+            return $denied;
+        }
+
         $result = $this->orders->accept($id);
         if (! $result['ok'] && ! Transaction::query()->where('id', $id)->exists()) {
             return redirect()->to(url('admin/users'))->with('message_fail', $result['message']);
@@ -143,12 +149,23 @@ class UserController extends Controller
         if (! $request->isMethod('post')) {
             abort(404);
         }
-        $line = DB::table('order_items')->where('id', $id)->first();
-        if (! $line) {
-            return redirect()->to(url('admin/orders'))->with('message_fail', 'Danh mục không tồn tại');
+        if ($denied = $this->denyOrderManage()) {
+            return $denied;
         }
-        DB::table('order_items')->where('id', $id)->delete();
 
-        return redirect()->to(url('admin/users'))->with('message_success', 'Xóa thành công');
+        $result = $this->orders->removeLine($id);
+
+        return redirect()->to($result['to'])->with($result['ok'] ? 'message_success' : 'message_fail', $result['message']);
+    }
+
+    private function denyOrderManage(): ?RedirectResponse
+    {
+        if (AdminPermission::can(Auth::guard('admin')->user(), 'order.manage')) {
+            return null;
+        }
+
+        return redirect()
+            ->route('admin.home')
+            ->with('message_fail', 'Bạn không có quyền truy cập khu vực này!');
     }
 }

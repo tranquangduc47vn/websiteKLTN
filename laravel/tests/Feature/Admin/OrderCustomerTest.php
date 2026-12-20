@@ -72,7 +72,8 @@ class OrderCustomerTest extends AdminTestCase
         $this->get('/admin/orders/detail/1?level=0')->assertRedirect(route('admin.home'));
         $this->post('/admin/orders/cancel/1', ['reason' => 'nope'])->assertRedirect(route('admin.home'));
         $this->get('/admin/orders/pending_count')->assertRedirect(route('admin.home'));
-        $this->get('/admin/users')->assertOk()->assertSee('Khách hàng');
+        $this->get('/admin/users')->assertRedirect(route('admin.home'))
+            ->assertSessionHas('message_fail', 'Bạn không có quyền truy cập khu vực này!');
     }
 
     public function test_order_list_filter_pagination_detail_snapshot_and_status_rules(): void
@@ -218,8 +219,9 @@ class OrderCustomerTest extends AdminTestCase
             ->assertSee('Chỉ xem đối chiếu');
 
         $this->actingAs($this->makeAdmin(Admin::ROLE_USER), 'admin');
-        $this->get('/admin/users/view/' . $buyer->id)->assertOk()->assertSee($buyer->email);
+        $this->get('/admin/users/view/' . $buyer->id)->assertRedirect(route('admin.home'));
         $this->get('/admin/orders/detail/' . $orderId)->assertRedirect(route('admin.home'));
+        $this->assertNotNull(User::query()->find($buyer->id));
 
         $this->actingAs($admin, 'admin');
         $this->post('/admin/users/del/' . $buyer->id)->assertRedirect(url('admin/users'));
