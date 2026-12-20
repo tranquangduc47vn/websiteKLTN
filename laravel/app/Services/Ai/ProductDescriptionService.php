@@ -219,6 +219,8 @@ class ProductDescriptionService
             'server_error' => 'Máy chủ Google AI tạm bận (503). Vui lòng thử lại sau 1–2 phút.',
             'rate_limited' => 'Dịch vụ AI đang bận. Vui lòng đợi và thử lại.',
             'unauthorized' => 'Khóa API AI không hợp lệ.',
+            'empty_response' => 'AI không trả về nội dung hợp lệ. Vui lòng thử lại.',
+            'bad_response' => 'Model AI không dùng được hoặc phản hồi sai định dạng. Nội dung sản phẩm hiện tại được giữ nguyên.',
             default => 'Không tạo được mô tả. Vui lòng thử lại sau.',
         };
     }

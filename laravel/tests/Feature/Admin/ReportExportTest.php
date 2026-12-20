@@ -49,8 +49,9 @@ class ReportExportTest extends AdminTestCase
     public function test_excel_and_pdf_match_the_revenue_report_filter(): void
     {
         $this->actingAs($this->makeAdmin(Admin::ROLE_ADMIN), 'admin');
-        $today = date('Y-m-d');
-        $this->insertOrder(3, 864201, strtotime($today . ' 10:00:00'), 'B13-EXPORT');
+        $today = (new \DateTimeImmutable('now', new \DateTimeZone('Asia/Saigon')))->format('Y-m-d');
+        $created = (new \DateTimeImmutable($today . ' 10:00:00', new \DateTimeZone('Asia/Saigon')))->getTimestamp();
+        $this->insertOrder(3, 864201, $created, 'B13-EXPORT');
         $html = $this->get('/admin/report?type=day')->assertOk()->getContent();
         preg_match('/data-revenue="(\d+)"/', (string) $html, $match);
         $revenue = (int) $match[1];
@@ -69,7 +70,7 @@ class ReportExportTest extends AdminTestCase
             }
         }
         $this->assertTrue($found, 'Excel revenue cell does not match the report total '.$revenue);
-        $this->assertSame('Tháng', $this->header($sheet, 'Tháng'));
+        $this->assertSame('Kỳ', $this->header($sheet, 'Kỳ'));
 
         $pdf = $this->get('/admin/export/pdf/revenue?type=day');
         $pdf->assertOk();
@@ -175,8 +176,8 @@ class ReportExportTest extends AdminTestCase
             'shipping_fee' => 0,
             'total' => $amount,
             'voucher_code' => null,
-            'created_at' => date('Y-m-d H:i:s', $created),
-            'updated_at' => date('Y-m-d H:i:s', $created),
+            'created_at' => gmdate('Y-m-d H:i:s', $created),
+            'updated_at' => gmdate('Y-m-d H:i:s', $created),
         ]);
         $this->orderIds[] = $id;
 

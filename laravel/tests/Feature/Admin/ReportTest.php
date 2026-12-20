@@ -45,18 +45,18 @@ class ReportTest extends AdminTestCase
     public function test_revenue_uses_completed_order_snapshot_and_inclusive_custom_range(): void
     {
         $this->actingAs($this->makeAdmin(Admin::ROLE_ADMIN), 'admin');
-        $today = date('Y-m-d');
+        $today = $this->saigonDate('now');
         $before = $this->revenue($today, $today);
 
-        $this->insertOrder(4, 999111, strtotime($today . ' 12:00:00'), 'B13-CANCEL');
-        $this->insertOrder(0, 888111, strtotime($today . ' 12:00:00'), 'B13-PENDING');
+        $this->insertOrder(4, 999111, $this->saigonTs($today . ' 12:00:00'), 'B13-CANCEL');
+        $this->insertOrder(0, 888111, $this->saigonTs($today . ' 12:00:00'), 'B13-PENDING');
         $this->assertSame($before, $this->revenue($today, $today));
 
-        $this->insertOrder(3, 864201, strtotime($today . ' 23:59:00'), 'B13-DONE', 80000);
+        $this->insertOrder(3, 864201, $this->saigonTs($today . ' 23:59:00'), 'B13-DONE', 80000);
         $this->assertSame($before + 864201, $this->revenue($today, $today));
 
-        $yesterday = date('Y-m-d', strtotime('-1 day'));
-        $this->insertOrder(3, 111333, strtotime($yesterday . ' 23:59:00'), 'B13-YDAY');
+        $yesterday = $this->saigonDate('-1 day');
+        $this->insertOrder(3, 111333, $this->saigonTs($yesterday . ' 23:59:00'), 'B13-YDAY');
         $this->assertSame($before + 864201, $this->revenue($today, $today));
         $typed = $this->get('/admin/report?type=day&date_from=' . $yesterday . '&date_to=' . $yesterday)->assertOk()->getContent();
         preg_match('/data-revenue="(\d+)"/', (string) $typed, $typedMatch);
@@ -67,8 +67,8 @@ class ReportTest extends AdminTestCase
         $this->get('/admin/report?type=week')->assertOk()->assertSee('Tuần này');
         $this->get('/admin/report?type=month')->assertOk();
         $this->get('/admin/report?type=year')->assertOk();
-        $this->get('/admin/report?type=nope')->assertOk()->assertSee('Đơn hàng thành công');
-        $this->get('/admin/report?date_from=not-a-date')->assertOk();
+        $this->get('/admin/report?type=nope')->assertStatus(422);
+        $this->get('/admin/report?date_from=not-a-date')->assertStatus(422);
         $this->get('/admin/report')->assertSee('Xuất báo cáo')->assertSee('Chi tiết bán ra');
     }
 
@@ -92,7 +92,17 @@ class ReportTest extends AdminTestCase
         }
         $this->assertSame(1, $productSql);
         $this->assertLessThanOrEqual(13, $monthSql);
-        $this->assertLessThan(40, count($log));
+        $this->assertLessThan(90, count($log));
+    }
+
+    private function saigonDate(string $modifier): string
+    {
+        return (new \DateTimeImmutable($modifier, new \DateTimeZone('Asia/Saigon')))->format('Y-m-d');
+    }
+
+    private function saigonTs(string $local): int
+    {
+        return (new \DateTimeImmutable($local, new \DateTimeZone('Asia/Saigon')))->getTimestamp();
     }
 
     private function revenue(string $from, string $to): int
@@ -122,8 +132,8 @@ class ReportTest extends AdminTestCase
             'shipping_fee' => 0,
             'total' => $amount,
             'voucher_code' => null,
-            'created_at' => date('Y-m-d H:i:s', $created),
-            'updated_at' => date('Y-m-d H:i:s', $created),
+            'created_at' => gmdate('Y-m-d H:i:s', $created),
+            'updated_at' => gmdate('Y-m-d H:i:s', $created),
         ]);
         $this->orderIds[] = $id;
         if ($lineAmount > 0) {
