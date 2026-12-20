@@ -10,6 +10,7 @@ use App\Services\Ai\AiModelDiscoveryGate;
 use App\Services\Ai\AiModelDiscoveryProofService;
 use App\Services\Ai\AiProviderDiscoveryService;
 use App\Services\Ai\GeminiOnlyConfigurator;
+use App\Services\AuditLogService;
 use App\Support\Ai\AiFeature;
 use App\Support\Ai\AiProviderType;
 use App\Support\Ai\AiUsageDashboardCache;
@@ -30,6 +31,7 @@ class AiModelController extends Controller
         private readonly AiModelDiscoveryGate $discoveryGate,
         private readonly AiModelDiscoveryProofService $discoveryProof,
         private readonly GeminiOnlyConfigurator $geminiOnly,
+        private readonly AuditLogService $audit,
     ) {}
 
     public function index(): View|RedirectResponse
@@ -94,6 +96,22 @@ class AiModelController extends Controller
             $this->models->setDefault((int) $model->id);
         }
 
+        $this->audit->record(
+            'ai.model.create',
+            'Tạo cấu hình AI ' . $model->name,
+            'ai_model',
+            (int) $model->id,
+            null,
+            [
+                'name' => (string) $model->name,
+                'provider' => (string) $model->provider,
+                'model_id' => (string) $model->model_id,
+                'is_active' => (bool) $model->is_active,
+                'api_key_changed' => true,
+            ],
+            'ai.model.create:' . $model->id
+        );
+
         AiUsageDashboardCache::forgetDistinctModelIds();
 
         return redirect('/admin/ai-models')->with('message_success', 'Đã thêm cấu hình model.');
@@ -135,6 +153,13 @@ class AiModelController extends Controller
         if ($this->modelConfigChanged($model, $data) && ! $this->discoveryAllowsForUpdate($request, $model, $data)) {
             return back()->with('message_fail', 'Vui lòng kiểm tra API Key và chọn model từ danh sách nhà cung cấp trước khi lưu.')->withInput();
         }
+        $before = [
+            'name' => (string) $model->name,
+            'provider' => (string) $model->provider,
+            'model_id' => (string) $model->model_id,
+            'is_active' => (bool) $model->is_active,
+        ];
+        $keyChanged = $data['api_key'] !== null && $data['api_key'] !== '';
         $model->name = $data['name'];
         $model->provider = $data['provider'];
         $model->model_id = $data['model_id'];
@@ -146,6 +171,21 @@ class AiModelController extends Controller
         if ($request->boolean('is_default')) {
             $this->models->setDefault((int) $model->id);
         }
+
+        $this->audit->record(
+            $keyChanged ? 'ai.api_key.change' : 'ai.model.update',
+            $keyChanged ? 'Đổi API key cấu hình AI #' . $model->id : 'Cập nhật cấu hình AI #' . $model->id,
+            'ai_model',
+            (int) $model->id,
+            $before,
+            [
+                'name' => (string) $model->name,
+                'provider' => (string) $model->provider,
+                'model_id' => (string) $model->model_id,
+                'is_active' => (bool) $model->is_active,
+                'api_key_changed' => $keyChanged,
+            ]
+        );
 
         AiUsageDashboardCache::forgetDistinctModelIds();
 
@@ -165,7 +205,23 @@ class AiModelController extends Controller
         if ($model->is_default) {
             return redirect('/admin/ai-models')->with('message_fail', 'Không xóa model mặc định. Hãy đặt model khác làm mặc định trước.');
         }
+        $snapshot = [
+            'name' => (string) $model->name,
+            'provider' => (string) $model->provider,
+            'model_id' => (string) $model->model_id,
+        ];
+        $modelId = (int) $model->id;
         $model->delete();
+
+        $this->audit->record(
+            'ai.model.delete',
+            'Xóa cấu hình AI #' . $modelId,
+            'ai_model',
+            $modelId,
+            $snapshot,
+            null,
+            'ai.model.delete:' . $modelId
+        );
 
         AiUsageDashboardCache::forgetDistinctModelIds();
 
@@ -183,6 +239,15 @@ class AiModelController extends Controller
             return redirect('/admin/ai-models')->with('message_fail', 'Model không hợp lệ hoặc đang tắt.');
         }
         $this->models->setDefault((int) $model->id);
+
+        $this->audit->record(
+            'ai.model.default',
+            'Đặt model mặc định #' . $model->id,
+            'ai_model',
+            (int) $model->id,
+            null,
+            ['name' => (string) $model->name, 'model_id' => (string) $model->model_id]
+        );
 
         AiUsageDashboardCache::forgetDistinctModelIds();
 
@@ -285,6 +350,15 @@ class AiModelController extends Controller
             $bindings[$feature] = $modelId;
         }
         $this->models->saveFeatureBindings($bindings);
+
+        $this->audit->record(
+            'ai.bindings.update',
+            'Cập nhật gán model theo tính năng',
+            'ai_binding',
+            null,
+            null,
+            ['features' => array_keys($bindings)]
+        );
 
         AiUsageDashboardCache::forgetDistinctModelIds();
 

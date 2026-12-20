@@ -75,6 +75,10 @@ class VoucherController extends Controller
 
     public function toggle(Request $request, int $id): RedirectResponse|JsonResponse
     {
+        if (! $request->isMethod('post')) {
+            abort(404);
+        }
+
         $voucher = Voucher::query()->find($id);
         if (! $voucher) {
             if ($request->ajax()) {

@@ -19,6 +19,7 @@ class InventoryService
     public function __construct(
         private readonly VariantStockService $stock,
         private readonly FifoInventoryService $fifo,
+        private readonly AuditLogService $audit,
     ) {
     }
 
@@ -115,7 +116,7 @@ class InventoryService
     /**
      * @return array{ok: bool, message: string}
      */
-    public function adjustStock(int $variantId, int $newQty, string $note, int $adminId): array
+    public function adjustStock(int $variantId, int $newQty, string $note, int $adminId, bool $writeAudit = true): array
     {
         $note = trim($note);
         if ($variantId <= 0) {
@@ -131,7 +132,7 @@ class InventoryService
         $result = ['ok' => false, 'message' => 'Điều chỉnh thất bại.'];
 
         try {
-            DB::transaction(function () use ($variantId, $newQty, $note, $adminId, &$result) {
+            DB::transaction(function () use ($variantId, $newQty, $note, $adminId, $writeAudit, &$result) {
                 $variant = ProductVariant::query()->where('id', $variantId)->lockForUpdate()->first();
                 if (! $variant) {
                     $result = ['ok' => false, 'message' => 'Biến thể không tồn tại.'];
@@ -177,6 +178,17 @@ class InventoryService
                         $this->fifo->consumeLayersForQty($variantId, abs($delta));
                     }
                     $this->fifo->assertLayersMatchStock($variantId, $newQty);
+                }
+
+                if ($writeAudit) {
+                    $this->audit->record(
+                        'inventory.adjust',
+                        'Điều chỉnh tồn biến thể #' . $variantId,
+                        'product_variant',
+                        $variantId,
+                        ['stock' => $before],
+                        ['stock' => $newQty, 'note' => $note]
+                    );
                 }
 
                 $result = ['ok' => true, 'message' => 'Đã điều chỉnh tồn kho biến thể ' . $variant->sku . '.'];

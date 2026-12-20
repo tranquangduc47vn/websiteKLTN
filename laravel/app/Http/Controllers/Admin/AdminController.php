@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Admin;
+use App\Services\AuditLogService;
 use App\Support\Admin\AdminPermission;
 use App\Support\LegacyPassword;
 use Illuminate\Http\RedirectResponse;
@@ -115,12 +116,22 @@ class AdminController extends Controller
             return back()->withInput()->with('message_fail', 'Email này đã được sử dụng. Vui lòng chọn email khác.');
         }
 
-        Admin::query()->create([
+        $staff = Admin::query()->create([
             'name' => $data['name'],
             'email' => $data['email'],
             'password_hash' => LegacyPassword::hash($data['password']),
             'level' => $data['level'],
         ]);
+
+        app(AuditLogService::class)->record(
+            'staff.create',
+            'Tạo tài khoản quản trị ' . $staff->email,
+            'admin',
+            (int) $staff->id,
+            null,
+            ['name' => $staff->name, 'email' => $staff->email, 'level' => (int) $staff->level],
+            'staff.create:' . $staff->id
+        );
 
         return redirect('/admin/admin')->with('message_success', 'Thêm thành viên thành công');
     }
@@ -150,13 +161,35 @@ class AdminController extends Controller
             return back()->withInput()->with('message_fail', 'Thay đổi thông tin thành viên thất bại');
         }
 
+        $before = [
+            'name' => (string) $staff->name,
+            'email' => (string) $staff->email,
+            'level' => (int) $staff->level,
+        ];
+        $passwordChanged = $data['password'] !== '';
         $staff->name = $data['name'];
         $staff->email = $data['email'];
         $staff->level = $data['level'];
-        if ($data['password'] !== '') {
+        if ($passwordChanged) {
             $staff->password_hash = LegacyPassword::hash($data['password']);
         }
         $staff->save();
+
+        $after = [
+            'name' => (string) $staff->name,
+            'email' => (string) $staff->email,
+            'level' => (int) $staff->level,
+            'password_changed' => $passwordChanged,
+        ];
+        $action = $before['level'] !== $after['level'] ? 'staff.role_change' : 'staff.update';
+        app(AuditLogService::class)->record(
+            $action,
+            'Cập nhật tài khoản quản trị #' . $staff->id,
+            'admin',
+            (int) $staff->id,
+            $before,
+            $after
+        );
 
         return redirect('/admin/admin')->with('message_success', 'Thay đổi thông tin thành viên thành công');
     }
@@ -176,7 +209,23 @@ class AdminController extends Controller
         if ((int) $staff->level === Admin::ROLE_ADMIN) {
             return redirect('/admin/admin')->with('message_fail', 'Hệ thống bảo vệ: Không thể xóa tài khoản Quản trị tối cao (ADMIN)!');
         }
+        $snapshot = [
+            'name' => (string) $staff->name,
+            'email' => (string) $staff->email,
+            'level' => (int) $staff->level,
+        ];
+        $staffId = (int) $staff->id;
         $staff->delete();
+
+        app(AuditLogService::class)->record(
+            'staff.delete',
+            'Xóa tài khoản quản trị #' . $staffId,
+            'admin',
+            $staffId,
+            $snapshot,
+            null,
+            'staff.delete:' . $staffId
+        );
 
         return redirect('/admin/admin')->with('message_success', 'Xóa admin thành công');
     }

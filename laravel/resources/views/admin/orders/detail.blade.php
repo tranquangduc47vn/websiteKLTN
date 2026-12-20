@@ -146,21 +146,30 @@
 	<div class="admin-card-header">Thao tác xử lý đơn hàng</div>
 	<div class="admin-card-body adm-order-actions">
 		@if ($status === 'pending')
-			<a class="btn btn-success" href="{{ url('admin/orders/accept/'.$order->id) }}">Xác nhận đơn hàng này</a>
+			<form method="post" action="{{ url('admin/orders/accept/'.$order->id) }}">
+				@csrf
+				<button class="btn btn-success" type="submit">Xác nhận đơn hàng này</button>
+			</form>
 			<form method="post" action="{{ url('admin/orders/cancel/'.$order->id) }}" class="d-flex flex-wrap gap-2">
 				@csrf
 				<input class="form-control" type="text" name="reason" placeholder="Nhập lý do hủy đơn hàng này">
 				<button class="btn btn-outline-danger" type="submit">Hủy bỏ đơn</button>
 			</form>
 		@elseif ($status === 'confirmed')
-			<a class="btn btn-primary" href="{{ url('admin/orders/ship/'.$order->id) }}">Bàn giao cho Shipper giao hàng</a>
+			<form method="post" action="{{ url('admin/orders/ship/'.$order->id) }}">
+				@csrf
+				<button class="btn btn-primary" type="submit">Bàn giao cho Shipper giao hàng</button>
+			</form>
 			<form method="post" action="{{ url('admin/orders/cancel/'.$order->id) }}" class="d-flex flex-wrap gap-2">
 				@csrf
 				<input class="form-control" type="text" name="reason" placeholder="Nhập lý do hủy đơn hàng này">
 				<button class="btn btn-outline-danger" type="submit">Hủy bỏ đơn</button>
 			</form>
 		@elseif ($status === 'packed')
-			<a class="btn btn-success" href="{{ url('admin/orders/complete/'.$order->id) }}">Xác nhận: Khách đã nhận hàng thành công</a>
+			<form method="post" action="{{ url('admin/orders/complete/'.$order->id) }}">
+				@csrf
+				<button class="btn btn-success" type="submit">Xác nhận: Khách đã nhận hàng thành công</button>
+			</form>
 			<span class="text-muted">Đơn đã bàn giao shipper, không thể hủy</span>
 		@elseif ($status === 'completed')
 			<div class="alert alert-success mb-0">Đơn hàng hoàn tất: Đơn hàng đã được giao thành công và hệ thống đã ghi nhận doanh thu cùng số lượng sản phẩm bán ra.</div>

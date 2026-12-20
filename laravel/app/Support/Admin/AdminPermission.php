@@ -58,6 +58,7 @@ final class AdminPermission
             'product.delete_single', 'product.delete', 'product.bulk_delete',
             'catalog.delete', 'staff.delete', 'staff.grant_admin', 'staff.edit_admin', 'staff.manage' => $isAdmin,
             'ai.manage' => $isStaff,
+            'audit.view' => $isAdmin,
             default => $isAdmin,
         };
     }
@@ -73,6 +74,7 @@ final class AdminPermission
             'voucher' => 'voucher.manage',
             'admin' => 'staff.manage',
             'inventory-adjust' => 'inventory.count',
+            'audit-logs' => 'audit.view',
             default => null,
         };
     }
@@ -94,7 +96,7 @@ final class AdminPermission
 
         $slug = (string) $slug;
         $userOnly = ['home'];
-        $staff = ['catalog', 'products', 'product-submissions', 'product-reviews', 'slider', 'users', 'admin', 'posts', 'page', 'banner', 'branding', 'store', 'tuyendung', 'hoptac', 'vanchuyen', 'voucher'];
+        $staff = ['catalog', 'products', 'product-submissions', 'product-reviews', 'slider', 'users', 'admin', 'posts', 'page', 'banner', 'branding', 'store', 'tuyendung', 'hoptac', 'vanchuyen', 'voucher', 'audit-logs'];
         $warehouse = ['inventory', 'receipts', 'inventory-adjust', 'stock-movements', 'suppliers', 'stock-receipts', 'stock-inventory'];
         $level = (int) $admin->level;
 

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\AiFaq;
 use App\Models\AiSetting;
+use App\Services\AuditLogService;
 use Illuminate\Http\Request;
 
 /**
@@ -53,15 +54,29 @@ class AiAssistantController extends Controller
     {
         $welcome = mb_substr(trim((string) $request->input('welcome_message', '')), 0, 255);
         $hours = mb_substr(trim((string) $request->input('working_hours_text', '')), 0, 255);
-        foreach ([
+        $after = [
             'ai_enabled' => $request->input('ai_enabled') === '1' ? '1' : '0',
             'staff_support_enabled' => $request->input('staff_support_enabled') === '1' ? '1' : '0',
             'fallback_to_staff' => $request->input('fallback_to_staff') === '1' ? '1' : '0',
             'welcome_message' => $welcome,
             'working_hours_text' => $hours,
-        ] as $key => $value) {
+        ];
+        $before = [];
+        foreach (array_keys($after) as $key) {
+            $before[$key] = (string) AiSetting::getValue($key, '');
+        }
+        foreach ($after as $key => $value) {
             AiSetting::setValue($key, $value);
         }
+
+        app(AuditLogService::class)->record(
+            'ai.settings.update',
+            'Cập nhật cấu hình Trợ lý AI',
+            'ai_setting',
+            null,
+            $before,
+            $after
+        );
 
         return redirect('/admin/ai-assistant/settings')->with('message_success', 'Đã lưu cấu hình Trợ lý AI.');
     }

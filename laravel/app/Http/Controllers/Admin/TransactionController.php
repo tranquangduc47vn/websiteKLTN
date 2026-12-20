@@ -50,9 +50,9 @@ class TransactionController extends Controller
         return match ($action) {
             '', 'index' => $this->index($request, (int) ($parts[1] ?? 0)),
             'detail' => $this->detail($id),
-            'accept' => $this->act($this->orders->accept($id)),
-            'ship' => $this->act($this->orders->ship($id)),
-            'complete' => $this->act($this->orders->complete($id)),
+            'accept' => $this->mutate($request, fn () => $this->orders->accept($id)),
+            'ship' => $this->mutate($request, fn () => $this->orders->ship($id)),
+            'complete' => $this->mutate($request, fn () => $this->orders->complete($id)),
             'cancel' => $this->cancel($request, $id),
             'del' => $this->refuseDelete($request),
             'deldetail' => $this->removeLine($request, $id),
@@ -109,6 +109,16 @@ class TransactionController extends Controller
         $result = $this->orders->removeLine($id);
 
         return redirect()->to($result['to'])->with($result['ok'] ? 'message_success' : 'message_fail', $result['message']);
+    }
+
+    /** @param  callable(): array{ok: bool, message: string, to: string}  $apply */
+    private function mutate(Request $request, callable $apply): RedirectResponse
+    {
+        if (! $request->isMethod('post')) {
+            abort(404);
+        }
+
+        return $this->act($apply());
     }
 
     /** @param  array{ok: bool, message: string, to: string}  $result */
