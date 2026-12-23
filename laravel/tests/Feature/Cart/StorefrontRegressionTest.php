@@ -47,6 +47,17 @@ class StorefrontRegressionTest extends CartTestCase
         $this->assertFileExists(public_path('js/raty/jquery.raty.min.js'));
         $this->assertFileExists(public_path('js/raty/img/star-on.png'));
 
+        $catalogProduct = $this->standardProduct();
+        $catalog = Catalog::query()->findOrFail($catalogProduct->catalog_id);
+        $this->get(Urls::category($catalog))
+            ->assertOk()
+            ->assertSee('id="jmCatalogMobileBar"', false)
+            ->assertSee('responsive-2026.css', false);
+        $this->assertStringContainsString(
+            'CATALOG TABLET & MOBILE',
+            (string) file_get_contents(public_path('assets/site/css/responsive-2026.css'))
+        );
+
         $this->withSession([
             'user' => (object) ['id' => 10, 'name' => 'Fake Legacy User', 'email' => 'fake-legacy@example.test'],
         ])->get('/')->assertOk()->assertDontSee('Fake Legacy User');

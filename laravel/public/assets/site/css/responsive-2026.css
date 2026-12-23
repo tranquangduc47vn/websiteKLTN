@@ -138,6 +138,181 @@
 	}
 }
 
+
+/* =============================================================================
+   CATALOG TABLET & MOBILE (≤991px)
+   catalog-luxury.js already opens the filter drawer at this breakpoint.
+   ============================================================================= */
+@media (max-width: 991px) {
+	.jm-catalog-mobile-bar {
+		display: block;
+	}
+
+	.jm-catalog-lux .jm-catalog-mobile-bar {
+		position: sticky;
+		top: calc(var(--wf-chrome-offset, 120px) + 4px);
+		z-index: 40;
+		margin: 0 0 14px;
+		padding: 10px 12px;
+		background: #f3f3f5;
+		border: 1px solid rgba(15, 15, 20, 0.08);
+		border-radius: 14px;
+		box-shadow: 0 4px 16px rgba(15, 15, 20, 0.04);
+	}
+
+	body:has(.wf-chrome-nav-backdrop) .jm-catalog-mobile-bar,
+	body:has(.wf-chrome-nav-backdrop) .jm-catalog-mfilter-backdrop {
+		display: none !important;
+		visibility: hidden !important;
+		pointer-events: none !important;
+	}
+
+	body:has(.wf-chrome-nav-backdrop) .jm-catalog-lux.jm-catalog-lux--drawer-open .jm-sidebar-filter {
+		transform: translateX(105%) !important;
+		pointer-events: none !important;
+	}
+
+	.jm-catalog-lux .jm-catalog-mobile-bar__inner {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		overflow-x: auto;
+		-webkit-overflow-scrolling: touch;
+		scrollbar-width: none;
+	}
+
+	.jm-catalog-lux .jm-catalog-mobile-bar__inner::-webkit-scrollbar {
+		display: none;
+	}
+
+	.jm-catalog-lux .jm-mfilter-chip {
+		flex: 0 0 auto;
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		padding: 8px 4px;
+		border: none;
+		border-radius: 0;
+		background: transparent;
+		color: #6b6b6f;
+		font-family: var(--wf-display);
+		font-size: 13px;
+		font-weight: 500;
+		letter-spacing: 0.04em;
+		text-transform: lowercase;
+		line-height: 1.2;
+		cursor: pointer;
+		white-space: nowrap;
+	}
+
+	.jm-catalog-lux .jm-mfilter-chip--filter {
+		margin-left: auto;
+		color: #2a2a2e;
+		text-transform: none;
+		letter-spacing: 0.06em;
+	}
+
+	.jm-catalog-lux .jm-mfilter-drop {
+		margin-top: 10px;
+		padding: 14px;
+		background: #fff;
+		border: 1px solid rgba(15, 15, 20, 0.08);
+		border-radius: 12px;
+		box-shadow: 0 10px 28px rgba(15, 15, 20, 0.08);
+	}
+
+	.jm-catalog-lux .jm-mfilter-drop:not([hidden]) {
+		display: block;
+	}
+
+	.jm-catalog-lux .jm-sort-menu {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+
+	.jm-catalog-lux .jm-sort-menu__option {
+		display: block;
+		width: 100%;
+		margin: 0;
+		padding: 12px 14px;
+		border: 0;
+		border-radius: 10px;
+		background: transparent;
+		color: #2a2a2e;
+		font-size: 14px;
+		text-align: left;
+		cursor: pointer;
+	}
+
+	.jm-catalog-lux .jm-toolbar-actions {
+		display: none !important;
+	}
+
+	.jm-catalog-lux .jm-sidebar-filter {
+		position: fixed !important;
+		top: var(--wf-chrome-offset, 120px);
+		right: 0;
+		width: min(320px, 88vw) !important;
+		max-width: none !important;
+		height: calc(100dvh - var(--wf-chrome-offset, 120px));
+		z-index: 1060;
+		padding: 0 !important;
+		margin: 0 !important;
+		float: none !important;
+		transform: translateX(105%);
+		transition: transform 0.35s ease;
+		pointer-events: none;
+	}
+
+	.jm-catalog-lux.jm-catalog-lux--drawer-open .jm-sidebar-filter {
+		transform: translateX(0);
+		pointer-events: auto;
+	}
+
+	.jm-catalog-lux.jm-catalog-lux--drawer-open .jm-catalog-mobile-bar {
+		position: fixed;
+		top: var(--wf-chrome-offset, 120px);
+		left: auto;
+		right: 0;
+		width: min(320px, 88vw);
+		max-width: 88vw;
+		z-index: 1060;
+		margin: 0;
+		border-radius: 0;
+	}
+
+	.jm-catalog-lux .jm-catalog-sidebar-card {
+		max-height: none !important;
+		height: 100%;
+		border-radius: 0;
+		padding: 16px 20px 24px;
+		overflow-y: auto;
+	}
+
+	.jm-catalog-lux.jm-catalog-lux--drawer-open .jm-catalog-sidebar-card {
+		padding-top: 64px;
+	}
+
+	.jm-catalog-lux .jm-main-layout-flex {
+		flex-direction: column !important;
+		flex-wrap: nowrap !important;
+	}
+
+	.jm-catalog-lux .jm-product-content {
+		width: 100% !important;
+		max-width: 100% !important;
+		float: none !important;
+		padding: 18px 14px 22px !important;
+	}
+
+	.jm-catalog-lux .jm-product-grid {
+		grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+		gap: 14px 10px !important;
+	}
+}
+
+
 /* =============================================================================
    MOBILE (≤767px)
    ============================================================================= */
