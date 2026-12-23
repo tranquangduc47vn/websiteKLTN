@@ -38,6 +38,14 @@ class StorefrontRegressionTest extends CartTestCase
 
         $this->get('/dang-nhap')->assertOk()->assertSee('name="_token"', false);
         $this->get('/dang-ky')->assertOk()->assertSee('name="_token"', false);
+        $this->get('/')
+            ->assertOk()
+            ->assertSee('/js/jquery-3.1.1.js', false)
+            ->assertSee('/js/raty/jquery.raty.min.js', false)
+            ->assertDontSee('/public/js/jquery-3.1.1.js', false);
+        $this->assertFileExists(public_path('js/jquery-3.1.1.js'));
+        $this->assertFileExists(public_path('js/raty/jquery.raty.min.js'));
+        $this->assertFileExists(public_path('js/raty/img/star-on.png'));
 
         $this->withSession([
             'user' => (object) ['id' => 10, 'name' => 'Fake Legacy User', 'email' => 'fake-legacy@example.test'],
@@ -49,7 +57,7 @@ class StorefrontRegressionTest extends CartTestCase
             ->assertHeader('X-Frame-Options', 'SAMEORIGIN')
             ->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin')
             ->assertHeaderMissing('Content-Security-Policy')
-            ->assertHeaderMissing('Strict-Transport-Security');
+            ->assertHeader('Strict-Transport-Security', 'max-age=31536000');
     }
 
     public function test_storefront_pages_render_for_logged_in_user_with_cart(): void

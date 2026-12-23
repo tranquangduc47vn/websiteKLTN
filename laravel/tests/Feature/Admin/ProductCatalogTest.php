@@ -221,6 +221,70 @@ class ProductCatalogTest extends AdminTestCase
         $this->get('/admin/products/del')->assertNotFound();
     }
 
+    public function test_product_already_in_an_order_cannot_be_deleted(): void
+    {
+        $this->actingAs($this->makeAdmin(Admin::ROLE_ADMIN), 'admin');
+        $leaf = $this->leafCatalogId();
+        $name = 'B9 Ordered ' . Str::random(4);
+        $this->post('/admin/products/add', [
+            'name' => $name,
+            'catalog_id' => $leaf,
+            'price' => '10000',
+            'image' => UploadedFile::fake()->image('ordered.jpg'),
+        ])->assertRedirect(url('admin/products'));
+
+        $product = Product::query()->where('name', $name)->first();
+        $this->assertNotNull($product);
+        $variantId = (int) ProductVariant::query()->where('product_id', $product->id)->value('id');
+        $userId = (int) DB::table('users')->insertGetId([
+            'name' => 'B9 Buyer',
+            'email' => 'b9buyer.' . Str::lower(Str::random(8)) . '@example.test',
+            'password_hash' => 'x',
+            'status' => 'active',
+        ]);
+        $orderId = (int) DB::table('orders')->insertGetId([
+            'status' => 'pending',
+            'user_id' => $userId,
+            'customer_name' => 'B9 Buyer',
+            'customer_email' => 'b9buyer@example.test',
+            'customer_phone' => '0900111222',
+            'shipping_address' => 'Ha Noi',
+            'note' => '',
+            'subtotal' => 10000,
+            'discount_amount' => 0,
+            'shipping_fee' => 0,
+            'total' => 10000,
+            'voucher_code' => null,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $lineId = (int) DB::table('order_items')->insertGetId([
+            'order_id' => $orderId,
+            'product_id' => $product->id,
+            'variant_id' => $variantId,
+            'product_name' => $product->name,
+            'sku' => 'B9-' . $variantId,
+            'size_name' => 'M',
+            'color_name' => 'Đen',
+            'qty' => 1,
+            'unit_price' => 10000,
+            'line_subtotal' => 10000,
+            'cost_price' => 0,
+        ]);
+
+        try {
+            $this->postJson('/admin/products/del', ['id' => $product->id])
+                ->assertOk()
+                ->assertJson(['ok' => false, 'status' => 'failer']);
+            $this->assertNotNull(Product::query()->find($product->id));
+            $this->assertNotNull(DB::table('order_items')->where('id', $lineId)->first());
+        } finally {
+            DB::table('order_items')->where('id', $lineId)->delete();
+            DB::table('orders')->where('id', $orderId)->delete();
+            DB::table('users')->where('id', $userId)->delete();
+        }
+    }
+
     public function test_mod_cannot_delete_product_and_admin_bulk_deletes(): void
     {
         $leaf = $this->leafCatalogId();

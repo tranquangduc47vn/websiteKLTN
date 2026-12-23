@@ -259,15 +259,22 @@ class ProductController extends Controller
 
         $admin = Auth::guard('admin')->user();
         $ok = false;
+        $message = 'Không xóa được sản phẩm.';
         if (AdminPermission::can($admin, 'product.delete_single')) {
             $id = (int) $request->input('id');
-            $ok = $id > 0 && $this->products->deleteByIds([$id]) > 0;
+            if ($id > 0 && $this->products->hasOrderItems($id)) {
+                $message = 'Không xóa được sản phẩm đã có trong đơn hàng. Hãy ẩn sản phẩm để giữ nguyên đơn cũ.';
+            } else {
+                $ok = $id > 0 && $this->products->deleteByIds([$id]) > 0;
+                $message = $ok ? 'Xóa sản phẩm thành công!' : 'Không xóa được sản phẩm.';
+            }
         }
 
         if ($request->ajax() || $request->wantsJson()) {
             return response()->json(array_merge([
                 'ok' => $ok,
                 'status' => $ok ? 'success' : 'failer',
+                'message' => $message,
             ], Csrf::jsonMeta()));
         }
 
@@ -315,7 +322,7 @@ class ProductController extends Controller
         }
 
         return redirect()->to(url('admin/products'))
-            ->with('message_fail', 'Không xóa được sản phẩm đã chọn. Vui lòng thử lại.');
+            ->with('message_fail', 'Không xóa được sản phẩm đã chọn. Sản phẩm đã có trong đơn hàng thì chỉ được ẩn, không xóa.');
     }
 
     public function approvePrice(Request $request, int $id): RedirectResponse

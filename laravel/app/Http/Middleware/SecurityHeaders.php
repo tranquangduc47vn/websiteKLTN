@@ -7,7 +7,7 @@ use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Header an toàn cho response web. Không đặt CSP hay HSTS.
+ * Header an toàn cho response web. Không đặt CSP. HSTS chỉ gửi trên HTTPS.
  */
 class SecurityHeaders
 {
@@ -21,6 +21,9 @@ class SecurityHeaders
         $response->headers->set('X-Content-Type-Options', 'nosniff');
         $response->headers->set('X-Frame-Options', 'SAMEORIGIN');
         $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
+        if (($request ?? request())->isSecure()) {
+            $response->headers->set('Strict-Transport-Security', 'max-age=31536000');
+        }
 
         $path = trim(($request ?? request())->path(), '/');
         foreach (['gio-hang', 'thanh-toan', 'dang-nhap', 'dang-ky', 'quen-mat-khau', 'dat-lai-mat-khau', 'user', 'admin'] as $prefix) {

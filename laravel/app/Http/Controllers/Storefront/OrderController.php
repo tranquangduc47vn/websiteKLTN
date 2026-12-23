@@ -87,9 +87,13 @@ class OrderController extends Controller
         ]);
     }
 
-    /** GET|POST /thanh-toan/apply_voucher */
+    /** POST /thanh-toan/apply_voucher */
     public function applyVoucher(Request $request): JsonResponse
     {
+        if (! $request->isMethod('post')) {
+            abort(405);
+        }
+
         $user = Auth::guard('web')->user();
         $payload = $this->checkout->applyVoucher(
             $request->session(),

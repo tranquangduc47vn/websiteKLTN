@@ -9,7 +9,7 @@
 	@endif
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
 	<meta http-equiv="X-UA-Compatible" content="IE=edge">
-	<script src="{{ url('public/js/jquery-3.1.1.js') }}" type="text/javascript"></script>
+	<script src="{{ url('js/jquery-3.1.1.js') }}" type="text/javascript"></script>
 	{!! \App\Support\Storefront\Csrf::bootstrapScript() !!}
 	<link rel="preconnect" href="https://fonts.googleapis.com">
 	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -21,10 +21,10 @@
 	@if (!empty($canonical_url))
 	<link rel="canonical" href="{{ $canonical_url }}">
 	@endif
-	<script type="text/javascript" src="{{ url('public/js/raty/jquery.raty.min.js') }}"></script>
+	<script type="text/javascript" src="{{ url('js/raty/jquery.raty.min.js') }}"></script>
 	<script type="text/javascript">
       $(function() {
-         $.fn.raty.defaults.path = "{{ url('public/js/raty/img') }}";
+         $.fn.raty.defaults.path = "{{ url('js/raty/img') }}";
          $('.raty').raty({
            	  score: function() {
            	    return $(this).attr('data-score');
