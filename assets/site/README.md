@@ -24,6 +24,5 @@ shells so existing controllers keep working without route changes.
 
 ## Migration note
 
-Files were **copied** from `public/site/` (original tree kept for rollback).
-Shared vendor JS (jQuery, raty, jqzoom) still loads from `public/js/` via
-`public_url()` until a later `assets/shared/` pass.
+Storefront theme files live in `assets/site/`. jQuery and raty are served from
+`laravel/public/js/`.

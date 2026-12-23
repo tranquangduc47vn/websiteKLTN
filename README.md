@@ -14,7 +14,7 @@ Website bán hàng thời trang. Ứng dụng đang chạy là Laravel trong th�
 - Bootstrap/CSS
 - Gemini AI
 
-Asset storefront và admin nằm ở `assets/` và `public/`, không phụ thuộc bản build Vite.
+Asset storefront và admin nằm ở `assets/`. jQuery và raty nằm ở `laravel/public/js/`. Ảnh cửa hàng nằm ở `upload/`.
 
 ## Chức năng chính
 
