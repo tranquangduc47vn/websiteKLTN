@@ -50,18 +50,21 @@ Asset storefront và admin nằm ở `assets/`. jQuery và raty nằm ở `larav
 
 ## Cài đặt
 
+Tạo database MySQL trống tên `webshop_local`. Không dùng database `webshop` đang có dữ liệu cửa hàng.
+
 Từ thư mục `laravel`:
 
 ```bash
 composer install
-npm install
 copy .env.example .env
 php artisan key:generate
+php artisan migrate
+php artisan serve
 ```
 
-Sửa `.env`: điền `DB_PASSWORD` và `GEMINI_API_KEY` trên máy local. Không commit file `.env`.
+Sửa `.env`: điền `DB_PASSWORD`. `GEMINI_API_KEY` chỉ cần khi dùng chat AI. Không commit file `.env`.
 
-Database tên `webshop` là MySQL đã có schema của cửa hàng. Không chạy `php artisan migrate`, `migrate:fresh` hay `db:seed` trên database này. Migration mặc định của Laravel tạo bảng `users`, trong khi cửa hàng dùng bảng `user`.
+`php artisan migrate` tạo schema trên database trống rồi chạy được trang chủ, đăng nhập và trang quản trị. Database `webshop` đã có dữ liệu vẫn bị chặn migrate. Không chạy `migrate:fresh`, `migrate:refresh`, `migrate:reset` hay `db:wipe`.
 
 Nếu vẫn chạy song song CodeIgniter, sao chép các file mẫu rồi điền giá trị local (các file thật đã nằm trong `.gitignore`):
 
