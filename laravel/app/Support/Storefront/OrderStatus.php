@@ -27,11 +27,18 @@ final class OrderStatus
     {
         if (is_string($unix) && ! is_numeric($unix)) {
             $parsed = strtotime($unix);
-
-            return $parsed ? date('H:i d/m/Y', $parsed) : '';
+            if (! $parsed) {
+                return '';
+            }
+            $unix = $parsed;
         }
         $ts = (int) $unix;
+        if ($ts <= 0) {
+            return '';
+        }
 
-        return $ts > 0 ? date('H:i d/m/Y', $ts) : '';
+        return \Carbon\Carbon::createFromTimestamp($ts, 'UTC')
+            ->timezone('Asia/Ho_Chi_Minh')
+            ->format('H:i d/m/Y');
     }
 }

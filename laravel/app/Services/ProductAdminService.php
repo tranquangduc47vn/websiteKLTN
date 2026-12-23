@@ -468,6 +468,11 @@ class ProductAdminService
         return ['ok' => true, 'message' => trim($priceNote)];
     }
 
+    public function hasOrderItems(int $productId): bool
+    {
+        return $productId > 0 && DB::table('order_items')->where('product_id', $productId)->exists();
+    }
+
     /** @param  list<int|string>  $ids */
     public function deleteByIds(array $ids): int
     {
@@ -484,10 +489,12 @@ class ProductAdminService
                 if (! $product) {
                     continue;
                 }
+                if (DB::table('order_items')->where('product_id', $id)->exists()) {
+                    continue;
+                }
                 foreach ($product->images as $image) {
                     $files[] = (string) $image->path;
                 }
-                DB::table('order_items')->where('product_id', $id)->delete();
                 DB::table('product_reviews')->where('product_id', $id)->delete();
                 DB::table('product_images')->where('product_id', $id)->delete();
                 DB::table('product_variants')->where('product_id', $id)->delete();

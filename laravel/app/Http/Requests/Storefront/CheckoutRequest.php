@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Storefront;
 
+use App\Rules\ValidUserPhone;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
@@ -23,7 +24,7 @@ class CheckoutRequest extends FormRequest
         return [
             'name' => ['required', 'string', 'max:100'],
             'email' => ['required', 'email', 'max:100'],
-            'phone' => ['required', 'string', 'max:100'],
+            'phone' => ['required', 'string', 'max:20', new ValidUserPhone()],
             'address' => ['required', 'string', 'max:255'],
             'message' => ['nullable', 'string', 'max:255'],
             'payment' => ['nullable', 'string', 'in:COD,cod'],

@@ -255,7 +255,7 @@ document.querySelectorAll('.remove').forEach(function (button) {
 					row.remove();
 					document.getElementById('message').innerHTML = '<div class="alert alert-success">Xóa sản phẩm thành công!</div>';
 				} else {
-					document.getElementById('message').innerHTML = '<div class="alert alert-danger">Lỗi: Bạn không có quyền xóa hoặc sản phẩm không tồn tại!</div>';
+					document.getElementById('message').innerHTML = '<div class="alert alert-danger">' + ((response && response.message) ? response.message : 'Lỗi: Bạn không có quyền xóa hoặc sản phẩm không tồn tại!') + '</div>';
 				}
 			});
 		});

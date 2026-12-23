@@ -341,6 +341,24 @@ class OrderTest extends OrderTestCase
         $this->assertSame(0, DB::table('orders')->where('user_id', $user->id)->count());
     }
 
+    public function test_invalid_checkout_phone_is_rejected(): void
+    {
+        $user = $this->makeUser();
+        $this->actingAs($user, 'web');
+        $product = $this->standardProduct();
+        $this->addToCart($product, ['size' => 'S', 'color' => 'Đen']);
+
+        foreach (['123abc', '090123'] as $phone) {
+            $this->from('/thanh-toan')
+                ->post('/thanh-toan', $this->checkoutPayload($user, ['phone' => $phone]))
+                ->assertRedirect(url('thanh-toan'))
+                ->assertSessionHasErrors(['phone']);
+        }
+
+        $this->assertSame(0, DB::table('orders')->where('user_id', $user->id)->count());
+        $this->assertNotSame([], $this->sessionCart());
+    }
+
     public function test_removed_qr_route_is_not_found(): void
     {
         $this->actingAs($this->makeUser(), 'web');

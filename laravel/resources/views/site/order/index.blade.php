@@ -51,7 +51,7 @@
 
 				<div class="jm-checkout-field">
 					<label for="jm-checkout-phone">Số điện thoại</label>
-					<input id="jm-checkout-phone" name="phone" type="text" class="form-control" value="{{ old('phone', $user->phone ?? '') }}" required>
+					<input id="jm-checkout-phone" name="phone" type="tel" class="form-control" value="{{ old('phone', $user->phone ?? '') }}" required maxlength="20" inputmode="tel" autocomplete="tel">
 					@error('phone')<span class="jm-checkout-error">{{ $message }}</span>@enderror
 				</div>
 
@@ -125,4 +125,16 @@ window.jmCheckoutVoucher = {!! json_encode([
 ], JSON_UNESCAPED_UNICODE) !!};
 </script>
 <script src="{{ $checkoutAsset }}js/checkout-voucher.js?v=2"></script>
+<script>
+(function () {
+	var form = document.getElementById('jmCheckoutForm');
+	if (!form) return;
+	form.addEventListener('submit', function () {
+		var button = form.querySelector('.jm-checkout-submit');
+		if (!button || button.disabled) return;
+		button.disabled = true;
+		button.textContent = 'Đang đặt hàng...';
+	});
+})();
+</script>
 @endsection

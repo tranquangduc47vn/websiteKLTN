@@ -15,6 +15,7 @@ use App\Support\Inventory\FifoLayerSource;
 use App\Support\Storefront\Loyalty;
 use Illuminate\Contracts\Session\Session;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -37,6 +38,7 @@ class CheckoutService
     public const MSG_ORDER_FAIL = 'Đặt hàng thất bại. Vui lòng thử lại sau.';
     public const MSG_STOCK_FAIL = 'Không đủ tồn kho để đặt hàng. Vui lòng giảm số lượng hoặc thử lại sau.';
     public const MSG_PAYMENT_COD_ONLY = 'Hiện chỉ hỗ trợ thanh toán khi nhận hàng (COD).';
+    public const MSG_CHECKOUT_BUSY = 'Đơn hàng đang được xử lý. Vui lòng không gửi lại.';
     public const MSG_CANCEL_MISSING_ID = 'Không tìm thấy mã đơn hàng!';
     public const MSG_CANCEL_MISSING = 'Đơn hàng không tồn tại trên hệ thống!';
     /** Giữ chuỗi cũ. Từ chối hủy đơn trả MSG_CANCEL_MISSING để không xác nhận đơn tồn tại. */
@@ -74,6 +76,23 @@ class CheckoutService
             return CheckoutResult::fail(self::MSG_LOGIN_REQUIRED, CheckoutResult::REDIRECT_LOGIN);
         }
 
+        $lock = Cache::lock('checkout-place-' . (int) $user->id, 20);
+        if (! $lock->get()) {
+            return CheckoutResult::fail(self::MSG_CHECKOUT_BUSY, CheckoutResult::REDIRECT_CHECKOUT);
+        }
+
+        try {
+            return $this->placeLocked($session, $user, $input);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /**
+     * @param  array{name: string, email: string, phone: string, address: string, message?: string, payment?: string, voucher_code?: string}  $input
+     */
+    private function placeLocked(Session $session, User $user, array $input): CheckoutResult
+    {
         $sanitize = $this->cart->sanitizeForCheckout($session);
         $carts = $sanitize['cart'];
 
