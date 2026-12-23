@@ -453,10 +453,10 @@ div.col-md-3:has(form) {
     align-items: center !important;
     justify-content: center !important;
     font-size: 13px !important;
-    font-weight: 500 !important;
+    font-weight: 700 !important;
     cursor: pointer !important;
     background: #fff !important;
-    color: #333 !important;
+    color: #111 !important;
     border-radius: 999px !important;
     transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
 }
@@ -495,23 +495,24 @@ div.col-md-3:has(form) {
 .style2-qty-wrapper {
     display: inline-flex !important;
     align-items: center !important;
-    border: 1px solid #ddd !important;
+    border: 1px solid #bbb !important;
     width: auto !important;
-    min-width: 112px !important;
+    min-width: 120px !important;
     border-radius: 999px !important;
     overflow: hidden;
     background: #fff;
 }
 
 .style2-qty-btn {
-    width: 36px !important;
+    width: 38px !important;
     height: 36px !important;
-    background: #fafafa !important;
+    background: #f3f3f3 !important;
     border: none !important;
     cursor: pointer !important;
-    font-size: 16px !important;
+    font-size: 22px !important;
+    font-weight: 700 !important;
     line-height: 1 !important;
-    color: #333;
+    color: #111 !important;
     transition: background 0.15s ease;
 }
 
@@ -526,8 +527,8 @@ div.col-md-3:has(form) {
     border-left: 1px solid #eee !important;
     border-right: 1px solid #eee !important;
     text-align: center !important;
-    font-size: 14px !important;
-    font-weight: 500 !important;
+    font-size: 17px !important;
+    font-weight: 700 !important;
     color: #111;
     background: #fff !important;
 }
