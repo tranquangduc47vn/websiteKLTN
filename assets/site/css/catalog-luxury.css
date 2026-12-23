@@ -672,25 +672,27 @@ body:has(.jm-catalog-lux) .jm-catalog-wrapper {
 
 .jm-catalog-lux .jm-catalog-add-cart {
 	position: absolute;
-	left: 12px;
-	right: 12px;
-	bottom: 12px;
+	left: 8px;
+	right: 8px;
+	bottom: 8px;
 	z-index: 4;
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	min-height: 42px;
-	padding: 10px 16px;
+	min-height: 32px;
+	padding: 6px 8px;
 	background: rgba(255, 255, 255, 0.96);
 	border: 1px solid rgba(0, 0, 0, 0.12);
 	border-radius: 999px;
 	color: var(--cat-lux-text);
-	font-size: 16px;
+	font-size: 11px;
 	font-weight: 600;
-	letter-spacing: 0.08em;
+	letter-spacing: 0.03em;
+	line-height: 1.2;
+	white-space: nowrap;
 	text-transform: uppercase;
 	text-decoration: none !important;
-	box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+	box-shadow: 0 6px 16px rgba(0, 0, 0, 0.12);
 	transition: opacity 0.16s ease, transform 0.16s ease, background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 	transform: translate3d(0, 6px, 0);
 }
