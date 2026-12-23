@@ -360,7 +360,12 @@
 	padding: 10px 16px;
 	color: var(--wf-muted);
 	text-decoration: none;
+	font-family: var(--wf-font) !important;
 	font-size: 13px;
+	font-weight: 400;
+	font-style: normal;
+	letter-spacing: normal;
+	line-height: 1.4;
 	outline: none;
 	border: none;
 	box-shadow: none;
@@ -377,8 +382,12 @@
 	color: var(--wf-muted);
 	background: transparent;
 	text-align: left;
-	font: inherit;
+	font-family: var(--wf-font) !important;
 	font-size: 13px;
+	font-weight: 400;
+	font-style: normal;
+	letter-spacing: normal;
+	line-height: 1.4;
 	border: none;
 	cursor: pointer;
 }
