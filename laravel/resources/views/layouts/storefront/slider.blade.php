@@ -12,6 +12,7 @@
                                class="slider-search-input"
                                placeholder="Tìm kiếm sản phẩm..."
                                autocomplete="off"
+                               maxlength="100"
                                aria-label="Tìm kiếm sản phẩm">
                         <button class="slider-search-btn" type="submit">
                             <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
