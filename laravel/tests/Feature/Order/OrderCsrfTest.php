@@ -28,6 +28,7 @@ class OrderCsrfTest extends OrderTestCase
 
         $this->post('/thanh-toan', $this->checkoutPayload($user))->assertStatus(419);
         $this->post('/thanh-toan/apply_voucher', ['voucher_code' => 'X'])->assertStatus(419);
+        $this->get('/thanh-toan/apply_voucher?voucher_code=X')->assertStatus(405);
         $this->post('/thanh-toan/cancel/1')->assertStatus(419);
 
         $this->assertSame(0, (int) \Illuminate\Support\Facades\DB::table('orders')->where('user_id', $user->id)->count());

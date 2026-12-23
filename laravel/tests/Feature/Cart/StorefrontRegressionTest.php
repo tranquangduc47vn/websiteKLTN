@@ -49,7 +49,7 @@ class StorefrontRegressionTest extends CartTestCase
             ->assertHeader('X-Frame-Options', 'SAMEORIGIN')
             ->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin')
             ->assertHeaderMissing('Content-Security-Policy')
-            ->assertHeaderMissing('Strict-Transport-Security');
+            ->assertHeader('Strict-Transport-Security', 'max-age=31536000');
     }
 
     public function test_storefront_pages_render_for_logged_in_user_with_cart(): void

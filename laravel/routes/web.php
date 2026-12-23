@@ -142,7 +142,7 @@ Route::match(['get', 'post'], 'gio-hang/{path}', [CartController::class, 'handle
 |--------------------------------------------------------------------------
 */
 Route::match(['get', 'post'], 'thanh-toan', [OrderController::class, 'index'])->name('storefront.order.index');
-Route::match(['get', 'post'], 'thanh-toan/apply_voucher', [OrderController::class, 'applyVoucher'])
+Route::post('thanh-toan/apply_voucher', [OrderController::class, 'applyVoucher'])
     ->name('storefront.order.apply_voucher');
 Route::match(['get', 'post'], 'thanh-toan/cancel/{id}', [OrderController::class, 'cancel'])
     ->whereNumber('id')

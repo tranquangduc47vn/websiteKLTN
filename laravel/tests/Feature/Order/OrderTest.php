@@ -13,6 +13,7 @@ class OrderTest extends OrderTestCase
     {
         $this->get('/thanh-toan')->assertOk();
         $this->post('/thanh-toan/apply_voucher')->assertOk()->assertJson(['ok' => false]);
+        $this->get('/thanh-toan/apply_voucher?voucher_code=TEST')->assertStatus(405);
         $this->get('/thanh-toan/khong-ton-tai')->assertNotFound();
         $this->get('/thanh-toan/cancel/1')->assertNotFound();
         $this->get('/order')->assertStatus(301)->assertRedirect(url('thanh-toan'));
