@@ -350,7 +350,10 @@ class ProductController extends Controller
             return redirect()->to(Urls::search((string) $request->query("key-search")), 301);
         }
 
-        $kw = $keyword === null ? "" : Urls::keywordFromSlug((string) $keyword);
+        $kw = $keyword === null ? "" : Urls::limitSearchKeyword(Urls::keywordFromSlug((string) $keyword));
+        if ($keyword !== null && $keyword !== "" && $kw !== Urls::keywordFromSlug((string) $keyword)) {
+            return redirect()->to(Urls::search($kw, $offset !== null ? (int) $offset : 0), 301);
+        }
 
         return $this->search($request, $kw, $offset);
     }
@@ -358,7 +361,7 @@ class ProductController extends Controller
     /** CI3 product/search. */
     public function search(Request $request, $keyword = null, $seo_offset = null): View|RedirectResponse
     {
-        $keyword = trim((string) ($keyword ?? $request->query("key-search", "")));
+        $keyword = Urls::limitSearchKeyword((string) ($keyword ?? $request->query("key-search", "")));
         $hasFilters = $request->filled("category") || $request->filled("size")
             || $request->filled("color") || $request->filled("price_range");
         $priceRange = $request->query("price_range");
@@ -449,9 +452,7 @@ class ProductController extends Controller
         $product = Product::query()->find($id);
 
         if (! $product) {
-            Flash::store("fail", "San pham khong ton tai");
-
-            return redirect(url("/"));
+            abort(404);
         }
 
         if ((string) $product->status !== Product::STATUS_ACTIVE) {

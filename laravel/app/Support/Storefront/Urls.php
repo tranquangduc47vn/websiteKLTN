@@ -146,10 +146,22 @@ class Urls
         return url(($slug !== '' ? $slug : 'san-pham') . '-p' . (int) $product->id);
     }
 
+    public const SEARCH_KEYWORD_MAX = 100;
+
+    public static function limitSearchKeyword(string $keyword): string
+    {
+        $keyword = trim($keyword);
+        if (mb_strlen($keyword) > self::SEARCH_KEYWORD_MAX) {
+            return mb_substr($keyword, 0, self::SEARCH_KEYWORD_MAX);
+        }
+
+        return $keyword;
+    }
+
     /** CI3 build_search_url(): /tim-kiem[/<slug>[/<page>]]. */
     public static function search(string $keyword, int $page = 0): string
     {
-        $keyword = trim($keyword);
+        $keyword = self::limitSearchKeyword($keyword);
 
         if ($keyword === '') {
             return url('tim-kiem');

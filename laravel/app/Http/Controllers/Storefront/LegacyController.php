@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Storefront;
 
 use App\Http\Controllers\Controller;
+use App\Models\Product;
 use App\Support\Storefront\Urls;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -104,13 +105,18 @@ class LegacyController extends Controller
     /** CI3 Legacy::product(): /product/view/{id} và /product/detail/{id}. */
     public function product(int $id = 0): RedirectResponse
     {
-        return redirect()->to(Urls::product($id), 301);
+        $product = Product::query()->find($id);
+        if (! $product) {
+            abort(404);
+        }
+
+        return redirect()->to(Urls::product($product), 301);
     }
 
     /** CI3 Legacy::product_search(). */
     public function productSearch(Request $request): RedirectResponse
     {
-        $keyword = trim((string) $request->query('key-search', ''));
+        $keyword = Urls::limitSearchKeyword((string) $request->query('key-search', ''));
         $page = (int) $request->query('per_page', 0);
 
         return redirect()->to(Urls::search($keyword, $page > 0 ? $page : 0), 301);

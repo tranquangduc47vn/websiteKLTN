@@ -22,7 +22,8 @@ class PriorityCleanupTest extends LegacyMysqlTestCase
         $this->get('/product/view/' . $product->id)->assertRedirect($target);
         $this->get('/product/detail/' . $product->id)->assertRedirect($target);
         $this->get($target)->assertOk();
-        $this->get('/product/view/99999999')->assertRedirect('/');
+        $this->get('/product/view/99999999')->assertNotFound();
+        $this->get('/khong-ton-tai-p99999999')->assertNotFound();
 
         $catalog = Catalog::query()->orderBy('id')->first();
         $this->assertNotNull($catalog);
@@ -33,6 +34,30 @@ class PriorityCleanupTest extends LegacyMysqlTestCase
 
         $this->get('/product/search?key-search=ao')->assertRedirect();
         $this->get('/product/search')->assertRedirect('/tim-kiem');
+        $this->get('/product/detail/99999999')->assertNotFound();
+    }
+
+    public function test_search_limits_keyword_length_and_accepts_special_characters(): void
+    {
+        $this->get('/')
+            ->assertOk()
+            ->assertSee('name="key-search"', false)
+            ->assertSee('maxlength="100"', false);
+
+        $special = $this->get('/tim-kiem?key-search=' . rawurlencode('%,'));
+        $special->assertRedirect();
+        $this->get($special->headers->get('Location'))->assertOk();
+
+        $long = str_repeat('a', 5000);
+        $limited = $this->get('/tim-kiem?key-search=' . $long);
+        $limited->assertRedirect();
+        $location = (string) $limited->headers->get('Location');
+        $this->assertStringNotContainsString(str_repeat('a', Urls::SEARCH_KEYWORD_MAX + 1), $location);
+        $this->get($location)->assertOk();
+
+        $longPath = $this->get('/tim-kiem/' . $long);
+        $longPath->assertRedirect();
+        $this->get($longPath->headers->get('Location'))->assertOk();
     }
 
     public function test_legacy_redirect_is_the_same_for_a_logged_in_customer(): void
