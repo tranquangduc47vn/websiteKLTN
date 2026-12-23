@@ -659,7 +659,9 @@
 		padding: 5px 10px;
 		font-size: 10px;
 		font-weight: 600;
-		letter-spacing: 0.05em;
+		letter-spacing: 0.03em;
+		line-height: 1.2;
+		white-space: nowrap;
 		box-shadow: 0 4px 10px rgba(0, 0, 0, 0.08);
 		transform: none !important;
 		opacity: 1 !important;
