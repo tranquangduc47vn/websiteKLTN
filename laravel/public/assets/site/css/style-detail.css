@@ -283,11 +283,12 @@ div.col-md-3:has(form) {
 
 .style2-price-old-line {
     margin: 0 0 0.25rem !important;
-    font-size: 14px;
+    font-size: calc(clamp(1.375rem, 2vw, 1.75rem) + 12px);
 }
 
 .style2-price-old-line del {
     color: #999 !important;
+    font-size: inherit;
     font-weight: 400;
 }
 
