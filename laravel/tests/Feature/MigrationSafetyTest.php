@@ -26,6 +26,8 @@ class MigrationSafetyTest extends LegacyMysqlTestCase
         $this->assertNull($guard->blockReason('about'));
         // Test DB đã có baseline V2 nên migrate/rollback không bị chặn như live webshop.
         $this->assertTrue($guard->baselineRecorded());
+        $this->assertFalse($guard->allowsEmptyWebshopInstall('migrate'));
+        $this->assertFalse($guard->allowsEmptyWebshopInstall('migrate:fresh'));
         $this->assertSame([], $guard->dangerousFilesInUse());
         $this->assertSame($orders, (int) DB::table('orders')->count());
         $this->assertSame($migrationRows, DB::table('migrations')->count());

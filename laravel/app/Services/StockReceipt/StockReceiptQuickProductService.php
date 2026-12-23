@@ -145,7 +145,6 @@ final class StockReceiptQuickProductService
             }
             $candidates = [
                 public_path('assets/site/images/no-product.svg'),
-                base_path('../public/assets/site/images/no-product.svg'),
             ];
             $copied = false;
             foreach ($candidates as $src) {

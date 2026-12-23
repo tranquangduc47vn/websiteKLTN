@@ -15,7 +15,7 @@ return [
     // Biến thể tên viết hoa (dùng cho header/footer).
     'name_upper' => env('SHOP_NAME_UPPER', ''),
 
-    // Đường dẫn logo tương đối trong public/upload/.
+    // Đường dẫn logo tương đối trong upload/.
     'logo' => env('SHOP_LOGO', 'logo.png'),
 
     // Ảnh sản phẩm CI3: {webshop}/upload/product (URL /upload/product/...).

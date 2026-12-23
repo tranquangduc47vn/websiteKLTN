@@ -59,7 +59,7 @@ final class MigrationSafetyGuard
             return 'Migration bị chặn: không xác nhận được database đích. ' . $e->getMessage();
         }
 
-        if ($database === 'webshop' && ! $this->liveUnlock()) {
+        if ($database === 'webshop' && ! $this->liveUnlock() && ! $this->allowsEmptyWebshopInstall($command)) {
             return 'Migration bị chặn: kết nối đang là database webshop. '
                 . 'Lệnh không chạy trên live nếu thiếu WEBSHOP_ALLOW_LIVE_MIGRATE=I_UNDERSTAND_THIS_IS_LIVE '
                 . 'và WEBSHOP_MIGRATIONS_UNLOCK=baseline-verified. Không đặt các biến này trong .env.';
@@ -117,6 +117,19 @@ final class MigrationSafetyGuard
         }
 
         return DB::table('migrations')->where('migration', V2SchemaBaseline::MIGRATION)->exists();
+    }
+
+    /**
+     * Database webshop trống được migrate lần đầu. Database đã có bảng orders vẫn bị chặn.
+     */
+    public function allowsEmptyWebshopInstall(string $command): bool
+    {
+        $command = strtolower(trim($command));
+        if (! in_array($command, ['migrate', 'migrate:install'], true)) {
+            return false;
+        }
+
+        return ! Schema::hasTable('orders') && ! V2SchemaBaseline::present();
     }
 
     private function liveUnlock(): bool
