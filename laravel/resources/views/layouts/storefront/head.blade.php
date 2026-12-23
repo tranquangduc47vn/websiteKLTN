@@ -17,7 +17,7 @@
 	<link rel="stylesheet" type="text/css" href="{{ $siteAssetUrl }}bootstrap/css/bootstrap.css">
 	<link rel="stylesheet" type="text/css" href="{{ $siteAssetUrl }}css/style.css?v=20260724d">
 	<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
-	<link rel="stylesheet" type="text/css" href="{{ $siteAssetUrl }}css/layout-chrome-2026.css?v=27">
+	<link rel="stylesheet" type="text/css" href="{{ $siteAssetUrl }}css/layout-chrome-2026.css?v=28">
 	@if (!empty($canonical_url))
 	<link rel="canonical" href="{{ $canonical_url }}">
 	@endif
