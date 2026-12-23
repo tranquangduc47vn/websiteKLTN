@@ -881,7 +881,9 @@ body:has(.jm-catalog-lux) .jm-catalog-wrapper {
 .jm-catalog-lux .jm-empty-catalog {
 	grid-column: 1 / -1;
 	padding: 60px 0;
+	font-family: var(--wf-display);
 	font-size: 19px;
+	font-weight: 500;
 	color: var(--cat-lux-muted);
 	text-align: center;
 	text-transform: none;
@@ -891,11 +893,11 @@ body:has(.jm-catalog-lux) .jm-catalog-wrapper {
 
 .jm-catalog-lux .jm-empty-catalog p {
 	margin: 0;
-	font-family: var(--wf-font);
+	font-family: var(--wf-display) !important;
 	font-size: 19px;
-	font-weight: 400;
+	font-weight: 500;
 	line-height: 1.6;
-	letter-spacing: normal;
+	letter-spacing: 0.03em;
 	text-transform: none;
 	color: var(--cat-lux-muted);
 }
